@@ -2,6 +2,7 @@
 try: import gmsh
 except ImportError: raise ImportError("Gmsh: need gmsh module.")
 import numpy
+from Converter.Internal import E_NpyInt
 
 # Extrait les elements du maillage de dimension donnee et correspondant au tag donne
 # si dim=-1 et tag=-1 extrait tout
@@ -50,7 +51,7 @@ def convertMesh2Arrays(dim=2, tag=-1):
         nodeEltTags = nodeElementTags[c]
         # nbre d'elements
         ne = eltTags.size
-        kelts = numpy.empty( (nof,ne), dtype=numpy.int32)
+        kelts = numpy.empty( (nof,ne), dtype=E_NpyInt)
         for n in range(nof): # bottleneck
             for i in range(ne):
                 kelts[n,i] = inverse.get(nodeEltTags[nof*i+n], 1)
