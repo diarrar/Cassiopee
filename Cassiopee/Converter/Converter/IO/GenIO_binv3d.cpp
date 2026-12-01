@@ -207,11 +207,17 @@ E_Int K_IO::GenIO::v3dread(
               ptrFile, _convertEndian, si, si2);
 
       E_Int nchar = s; // nombre de characters
+      if (nchar <= 0 || nchar > BUFSIZE) // dummy holds BUFSIZE characters
+      {
+        printf("Warning: v3dread: invalid variable name length (" SF_D_ ").\n", nchar);
+        fclose(ptrFile);
+        return 1;
+      }
       fread(dummy, sizeof(char), nchar, ptrFile);
  
       // Suppress the end
       i = nchar-1;
-      while (dummy[i] == ' ' && i >=0) i--;
+      while (i >= 0 && dummy[i] == ' ') i--;
       dummy[i+1] = '\0';
       //printf("var: %s\n", dummy);
 
@@ -284,6 +290,14 @@ E_Int K_IO::GenIO::v3dread(
 
       if (refdom == ndom && domain == 0)
       {
+        // the names must fit in varString (K_ARRAY::VARSTRINGLENGTH characters)
+        size_t l = (currentVar == 0) ? 0 : strlen(varString)+1;
+        if (l+strlen(dummy) >= (size_t)K_ARRAY::VARSTRINGLENGTH)
+        {
+          printf("Warning: v3dread: too many or too long variable names.\n");
+          fclose(ptrFile);
+          return 1;
+        }
         if (currentVar == 0) strcpy(varString, dummy);
         else 
         {
@@ -314,6 +328,13 @@ E_Int K_IO::GenIO::v3dread(
           printf("Warning: v3dread: the variables are different in blocks.\n");
           currentVar = 0;
         }
+      }
+      // the first block is allocated with at most 500 variables
+      if (currentVar >= buf->getNfld())
+      {
+        printf("Warning: v3dread: too many variables (more than " SF_D_ ").\n", buf->getNfld());
+        fclose(ptrFile);
+        return 1;
       }
     
       fread(&ib, si, 1, ptrFile); // Sep
