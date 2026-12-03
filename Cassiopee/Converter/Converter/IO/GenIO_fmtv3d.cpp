@@ -18,6 +18,7 @@
 */
 // Formatted Onera v3d file support
 
+# include <ctype.h>
 # include <stdio.h>
 # include <string.h>
 
@@ -59,6 +60,20 @@ E_Int K_IO::GenIO::fv3dread(
   char t[256]; E_Int ret; E_Int block;
   char var[256]; // variable courante
 
+  // Read a word of the file in t (at most 255 characters): longer words
+  // (variable names, formats) are errors
+  E_Bool tooLong = false;
+  auto readToken = [&](char* w)
+  {
+    int r = fscanf(ptrFile, "%255s", w);
+    if (r == 1 && strlen(w) == 255)
+    {
+      int c = fgetc(ptrFile);
+      if (c != EOF) { ungetc(c, ptrFile); if (isspace(c) == 0) tooLong = true; }
+    }
+    return r;
+  };
+
   E_Int numzone = 0;
 
   // Read nfld
@@ -71,15 +86,21 @@ E_Int K_IO::GenIO::fv3dread(
 
   // Read varstring
   block = 0;
-  fscanf(ptrFile, "%s", t);
+  readToken(t);
 
   block:
-  if (strcmp(t, "va") == 0) fscanf(ptrFile, "%s", t);
-  if (block == 0) strcpy(varString, t);
+  if (strcmp(t, "va") == 0) readToken(t);
+  if (block == 0) strcpy(varString, t); // t is shorter than varString
   strcpy(var, t);
 
   // Read format
-  fscanf(ptrFile, "%s", t);
+  readToken(t);
+  if (tooLong == true)
+  {
+    printf("Warning: fv3dread: word longer than 255 characters (variable name or format).\n");
+    fclose(ptrFile);
+    return 1;
+  }
   E_Int formatLength = getFormatLength(t);
   
   // Read im, jm, km
@@ -122,15 +143,28 @@ E_Int K_IO::GenIO::fv3dread(
   // Read other vars
   for (E_Int nvar = 2; nvar <= nfld; nvar++)
   {
-    fscanf(ptrFile, "%s", t);
-    if (strcmp(t, "va") == 0) fscanf(ptrFile, "%s", t);
+    readToken(t);
+    if (strcmp(t, "va") == 0) readToken(t);
 
     if (block == 0)
     {
+      // the names must fit in varString (K_ARRAY::VARSTRINGLENGTH characters)
+      if (strlen(varString)+1+strlen(t) >= (size_t)K_ARRAY::VARSTRINGLENGTH)
+      {
+        printf("Warning: fv3dread: too many or too long variable names.\n");
+        fclose(ptrFile);
+        return 1;
+      }
       strcat(varString, ",");
       strcat(varString, t);
     }
-    fscanf(ptrFile, "%s", t);
+    readToken(t);
+    if (tooLong == true)
+    {
+      printf("Warning: fv3dread: word longer than 255 characters (variable name or format).\n");
+      fclose(ptrFile);
+      return 1;
+    }
     ret = readDouble(ptrFile, value);
     ret = readDouble(ptrFile, value);
     ret = readDouble(ptrFile, value);
@@ -149,7 +183,7 @@ E_Int K_IO::GenIO::fv3dread(
     }
   }
 
-  ret = fscanf(ptrFile, "%s", t); 
+  ret = readToken(t); 
   if (ret != EOF)
   {
     block++;
