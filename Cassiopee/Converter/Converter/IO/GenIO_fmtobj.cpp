@@ -46,7 +46,7 @@ E_Int K_IO::GenIO::objread(
   E_Int res;
   E_Float t;
   E_Int ti, ti1, ti2, i, j, nv, nf, nt, nq, k;
-  char buf[256];
+  char buf[BUFSIZE+1]; // readWord writes up to BUFSIZE characters
   FldArrayF* f;
   FldArrayI* cn_q=NULL;
   FldArrayI* cn_t=NULL;
@@ -65,7 +65,7 @@ E_Int K_IO::GenIO::objread(
   vector<char*> matnames;
   E_Int nm = 0; res = 1;
   vector<E_Int> matindir; matindir.reserve(200);
-  char buffer[256];
+  char buffer[BUFSIZE+1]; // readWord writes up to BUFSIZE characters
   while (res == 1)
   {
     res = readGivenKeyword(ptrFile, "USEMTL ");
@@ -80,7 +80,7 @@ E_Int K_IO::GenIO::objread(
       }
       if (exist == false)
       {
-        char* name = new char [256];
+        char* name = new char [strlen(buffer)+1];
         strcpy(name, buffer);
         matnames.push_back(name);
         matindir.push_back(nm);
@@ -230,12 +230,21 @@ E_Int K_IO::GenIO::objread(
     }
   }
 
+  // Without texture coordinates in the file, the vt indices of the faces
+  // (written by objwrite as v/v/v) are ignored
+  if (uvPresent == false)
+  {
+    if (nq > 0) fvt_q.setAllValuesAtNull();
+    if (nt > 0) fvt_t.setAllValuesAtNull();
+  }
+
   // Traitement specifique pour les indices negatifs (ne marche pas si par bloc)
+  // -1 is the last vertex (nv), 0 is not a valid index
   for (E_Int i = 0; i < nq; i++)
   {
     for (E_Int j = 1; j <= 4; j++)
     {
-      if (fv_q(i,j) < 1) fv_q(i,j) = nv+fv_q(i,j);
+      if (fv_q(i,j) < 0) fv_q(i,j) = nv+fv_q(i,j)+1;
       if (fvt_q(i,j) < 1) fvt_q(i,j) = nvt+fvt_q(i,j);
     }
   }
@@ -243,9 +252,27 @@ E_Int K_IO::GenIO::objread(
   {
     for (E_Int j = 1; j <= 3; j++)
     {
-      if (fv_t(i,j) < 1) fv_t(i,j) = nv+fv_t(i,j);
+      if (fv_t(i,j) < 0) fv_t(i,j) = nv+fv_t(i,j)+1;
       if (fvt_t(i,j) < 1) fvt_t(i,j) = nvt+fvt_t(i,j);
     }
+  }
+
+  // The faces must refer to existing vertices (1..nv) and texture
+  // coordinates (at most nvt; a face without texture coordinate has vt < 1)
+  E_Bool validFaces = true;
+  for (E_Int i = 0; i < nq; i++)
+    for (E_Int j = 1; j <= 4; j++)
+      if (fv_q(i,j) < 1 || fv_q(i,j) > nv || fvt_q(i,j) > nvt) validFaces = false;
+  for (E_Int i = 0; i < nt; i++)
+    for (E_Int j = 1; j <= 3; j++)
+      if (fv_t(i,j) < 1 || fv_t(i,j) > nv || fvt_t(i,j) > nvt) validFaces = false;
+  if (validFaces == false)
+  {
+    printf("Warning: objread: face index out of range in file %s.\n", file);
+    delete cn_q; delete cn_t;
+    for (size_t i = 0; i < matnames.size(); i++) delete [] matnames[i];
+    fclose(ptrFile);
+    return 1;
   }
 
   // map v -> vt
@@ -474,7 +501,7 @@ E_Int K_IO::GenIO::objread(
         unstructField.push_back(f2);
         eltType.push_back(2);
         connect.push_back(cn2);
-        char* zoneName = new char [128];
+        char* zoneName = new char [(m == -1 ? 0 : strlen(matnames[m]))+16];
         if (m == -1) strcpy(zoneName, "NoMatTRI");
         else sprintf(zoneName, "%sTRI", matnames[m]);
         zoneNames.push_back(zoneName);
@@ -528,7 +555,7 @@ E_Int K_IO::GenIO::objread(
         unstructField.push_back(f2);
         eltType.push_back(3);
         connect.push_back(cn2);
-        char* zoneName = new char [128];
+        char* zoneName = new char [(m == -1 ? 0 : strlen(matnames[m]))+16];
         if (m == -1) strcpy(zoneName, "NoMatQUAD");
         else sprintf(zoneName, "%sQUAD", matnames[m]);
         zoneNames.push_back(zoneName);
