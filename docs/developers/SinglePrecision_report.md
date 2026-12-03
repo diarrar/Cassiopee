@@ -10,7 +10,7 @@
 - **Résultat** :
   - les 19 modules compilent et s'installent en r4 et en r8 avec gcc 13 (vérifié les 26 et 27/11/2026) ;
   - en r8, la branche donne exactement les mêmes résultats que `dev` sur tous les tests qui passent sur `dev` (1435 sur 1446 au 27/11) ; les 11 autres échouent pour des raisons d'environnement, dans les deux cas ;
-  - en r4, 1232 à 1233 tests sur 1440 passent contre les références r8, avec les tolérances r4 (1e-5), sur deux runs le 26/11 ; au 27/11, 1237 sur 1446, puis 1240 (85,8 %) attendus après le correctif de tolérance AMR (§ 5.2) ;
+  - en r4, 1232 à 1233 tests sur 1440 passent contre les références r8, avec les tolérances r4 (1e-5), sur deux runs le 26/11 ; au 27/11, 1237 sur 1446, puis 1240 (85,8 %) attendus après le correctif de tolérance AMR, nombre confirmé le 03/12 après une nouvelle synchronisation avec `dev` (§ 5.2) ;
   - 201 des 208 échecs sont ceux déjà analysés au 19/11 : 94 sont reproduits par le r8 sur des données arrondies en float (donc dus à la précision des données et non à un bug), les autres sont des dérives numériques faibles, des égalités dans les données de test ou des effets d'environnement. Les 7 nouveaux sont 6 tests AMR ajoutés depuis par `dev`, et `joinPT_t4`, qui a révélé un bug latent de `dev` (§ 5 et § 6).
 - **Effets de bord utiles** : une vingtaine de bugs présents aussi en double précision, trouvés grâce au r4, ont été corrigés et proposés à onera/Cassiopee (§ 8).
 - **Conclusion** : un r4 *global* est faisable, mais il ne répond pas au besoin réel de Fast (précision mixte, fp16, précision variable par zone) et impose un second produit à maintenir. Le travail est donc mis de côté au profit d'une **précision par tableau dans un seul build** (stratégie C, [`MixedPrecision_design.md`](MixedPrecision_design.md)). Une grande partie de ce qui a été fait ici y est réutilisable (§ 10).
@@ -95,6 +95,14 @@ Par rapport au 19/11 (1227 OK, 201 échecs, sur 1428 tests), la base a gagné 12
 Les nouveaux tests des correctifs repris (`maskXRayThin_t1`, `blankCellsTriTolerance_t1`, et les assertions ajoutées à `getCircumCircleMap_t1` et `mapSplitPT_t1`) passent en r4 et en r8 ; ils échouaient tous en r4 avant reprise. Les tests X-Ray déjà en échec (`maskXRay_t1`, `maskXRayPT_t1`, `blankCells_t2`, rayon tangent au cercle) gardent le même écart.
 
 En analysant `prepareAMRDataPT_m3`, il est apparu qu'en r4, l'identification géométrique des faces de paroi IBM (tolérance absolue de 1e-9 dans `AMR.py`) en perdait 7 sur 96. Avec cette tolérance passée par `realTol` (commit suivant `b0d798c`, sans effet en r8), les 9 tests qui utilisent `Connector.AMR` ont été relancés en r4 et en r8 : en r8, aucun changement ; en r4, `prepAMRFull_m1`, `_t1` et `_t2` passent (ils étaient classés « reproduit » à tort), et `prepareAMRDataPT_m3` ne diffère plus que par la distance à la paroi (L0 = 1,7e-5). Le nombre d'échecs r4 attendu est donc de 206.
+
+**Quatrième run, 03/12, après fusion de `dev` `8515b8c`** (358 fichiers modifiés depuis `d427d86`, dont les correctifs zfp #892 et #893, plot3d #884 et la mise à jour de la syntaxe `newPyTree` ; branche `38d9655`). Références régénérées par `dev` :
+
+| Configuration | OK | Échecs | Remarques |
+|---|---|---|---|
+| `dev` r8 (`8515b8c`) | 1432 | 11 + 1 TIMEOUT | les 11 échecs d'environnement ; de nouveau le blocage ponctuel d'`adaptMeshPT_m1` |
+| branche r8 (`38d9655`) | 1435 | 11 | **mêmes échecs que `dev`, aucune différence** |
+| branche r4 (`38d9655`) | 1240 | 206 | exactement les échecs attendus : ceux du troisième run, moins les 3 tests `prepAMRFull_*` corrigés ; aucun nouvel échec apporté par `dev` |
 
 ### 5.3 Validation à faire
 
