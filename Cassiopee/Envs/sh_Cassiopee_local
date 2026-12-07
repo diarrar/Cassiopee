@@ -9,8 +9,7 @@ if [ -z "$CASSIOPEE" ]; then
     exit
 fi
 
-PREFIX="${CASSIOPEE_INSTALL_PREFIX:-$CASSIOPEE}"
-INSTALLPATH="$PREFIX/Dist/bin"
+INSTALLPATH="${CASSIOPEE_INSTALL_PREFIX:-$CASSIOPEE/Dist/bin}"
 
 # Environment
 [ "$(ulimit -Hs)" = "unlimited" ] && ulimit -s unlimited
@@ -547,6 +546,29 @@ elif [ "$MAC" = "juno_coda" ]; then
     export SLURM_CONF_SERVER=10.33.131.11:6817
     unset OMP_PLACES
 
+elif [ "$MAC" = "juno_sonics" ]; then
+#-------------------------------- juno_sonics ---------------------------------
+    export ELSAPROD=juno_sonics
+    export ELSAPROD=$ELSAPROD$EXT
+    # Nbre de threads
+    export OMP_NUM_THREADS=48
+    source /opt/tools/Modules/init/bash
+    module purge
+    source /tmp_user/juno/sonics/usr/sonics/0.7.5/gcc/source.sh
+    module load emacs/27.2-gnu831
+    export PYTHONEXE=python3
+    export PRODMODE=3
+    export PIP_DISABLE_PIP_VERSION_CHECK=1
+    export XMODIFIERS="@im=none"
+    unset I_MPI_FABRICS_LIST
+    unset I_MPI_FABRICS
+    unset I_MPI_TCP_NETMASK
+    unset I_MPI_PMI_LIBRARY
+    unset I_MPI_HYDRA_BOOTSTRAP_EXEC_EXTRA_ARGS I_MPI_HYDRA_BOOTSTRAP HYDRA_BOOTSTRAP
+    unset $(env | grep SLURM | cut -d'=' -f 1)
+    export SLURM_CONF_SERVER=10.33.131.11:6817
+    unset OMP_PLACES
+
 elif [ "$MAC" = "topaze" ]; then
 #----------------------------- topaze ccrt proc amd milan ---------------------
     export ELSAPROD=topaze
@@ -623,7 +645,27 @@ elif [ "$MAC" = "sator_sph" ]; then
     export PRODMODE=3
     export PIP_DISABLE_PIP_VERSION_CHECK=1
     export XMODIFIERS="@im=none"
-    
+
+elif [ "$MAC" = "sator_sonics" ]; then
+#----------------------------- sator sonics ------------------------------
+    export ELSAPROD=sator_sonics
+    export ELSAPROD=$ELSAPROD$EXT
+    # Nbre de threads
+    export OMP_NUM_THREADS=48
+    module purge
+    source /tmp_user/sator/sonics/usr/sonics/0.7.5/gcc/source.sh
+    module load emacs/27.2-gnu831
+    export OMP_PLACES=cores
+    export PYTHONEXE=python3
+    export PRODMODE=3
+    export PIP_DISABLE_PIP_VERSION_CHECK=1
+    export XMODIFIERS="@im=none"
+    unset I_MPI_FABRICS_LIST
+    unset I_MPI_FABRICS
+    unset I_MPI_TCP_NETMASK
+    unset I_MPI_PMI_LIBRARY
+    unset I_MPI_HYDRA_BOOTSTRAP_EXEC_EXTRA_ARGS I_MPI_HYDRA_BOOTSTRAP HYDRA_BOOTSTRAP
+
 elif [ "$MAC" = "sator_gcc" ]; then
 #----------------------------- sator gcc --------------------------------------
     export ELSAPROD=sator_gcc
@@ -835,7 +877,9 @@ else
     fi
 fi
 
-INSTALLPATH="$INSTALLPATH/$ELSAPROD"
+if [ -z $CASSIOPEE_INSTALL_PREFIX ]; then
+    INSTALLPATH="$INSTALLPATH/$ELSAPROD"
+fi
 export PATHL="$INSTALLPATH/$pybin":$PROD_PATH
 export LD_LIBRARY_PATHL="$INSTALLPATH/$pylib":$PROD_LD_LIBRARY_PATH
 export PYTHONPATHL="$INSTALLPATH/$pysite":$PROD_PYTHONPATH
