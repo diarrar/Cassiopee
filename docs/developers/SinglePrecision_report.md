@@ -10,7 +10,8 @@
 - **Résultat** :
   - les 19 modules compilent et s'installent en r4 et en r8 avec gcc 13 (vérifié les 26 et 27/11/2026) ;
   - en r8, la branche donne exactement les mêmes résultats que `dev` sur tous les tests qui passent sur `dev` (1435 sur 1446 au 27/11) ; les 11 autres échouent pour des raisons d'environnement, dans les deux cas ;
-  - en r4, 1232 à 1233 tests sur 1440 passent contre les références r8, avec les tolérances r4 (1e-5), sur deux runs le 26/11 ; au 27/11, 1237 sur 1446, puis 1240 (85,8 %) attendus après le correctif de tolérance AMR, nombre confirmé le 03/12 après une nouvelle synchronisation avec `dev` (§ 5.2) ;
+  - en r4, 1232 à 1233 tests sur 1440 passent contre les références r8, avec les tolérances r4 (1e-5), sur deux runs le 26/11 ; au 27/11, 1237 sur 1446, puis 1240 (85,8 %) attendus après le correctif de tolérance AMR, nombre confirmé les 03/12 et 07/12 après de nouvelles synchronisations avec `dev` (§ 5.2) ;
+  - sur juno avec la pile Intel (07/12), tous les tests passent en r8 ; en r4, 211 échecs, dont 188 communs avec gcc (§ 5.3) ;
   - 201 des 208 échecs sont ceux déjà analysés au 19/11 : 94 sont reproduits par le r8 sur des données arrondies en float (donc dus à la précision des données et non à un bug), les autres sont des dérives numériques faibles, des égalités dans les données de test ou des effets d'environnement. Les 7 nouveaux sont 6 tests AMR ajoutés depuis par `dev`, et `joinPT_t4`, qui a révélé un bug latent de `dev` (§ 5 et § 6).
 - **Effets de bord utiles** : une vingtaine de bugs présents aussi en double précision, trouvés grâce au r4, ont été corrigés et proposés à onera/Cassiopee (§ 8).
 - **Conclusion** : un r4 *global* est faisable, mais il ne répond pas au besoin réel de Fast (précision mixte, fp16, précision variable par zone) et impose un second produit à maintenir. Le travail est donc mis de côté au profit d'une **précision par tableau dans un seul build** (stratégie C, [`MixedPrecision_design.md`](MixedPrecision_design.md)). Une grande partie de ce qui a été fait ici y est réutilisable (§ 10).
@@ -104,9 +105,56 @@ En analysant `prepareAMRDataPT_m3`, il est apparu qu'en r4, l'identification gé
 | branche r8 (`38d9655`) | 1435 | 11 | **mêmes échecs que `dev`, aucune différence** |
 | branche r4 (`38d9655`) | 1240 | 206 | exactement les échecs attendus : ceux du troisième run, moins les 3 tests `prepAMRFull_*` corrigés ; aucun nouvel échec apporté par `dev` |
 
-### 5.3 Validation à faire
+**Cinquième run, 07/12, après fusion de `dev` `4cac089`** (47 fichiers ; branche `118e045`) : `dev` r8 1435 OK et 11 + 1 TIMEOUT (`adaptMeshPT_m1`, blocage ponctuel) ; branche r8 1438 OK et 11 échecs, **les mêmes que `dev`** ; branche r4 1243 OK et **206 échecs, exactement les mêmes qu'au quatrième run** (la base compte 1449 tests).
 
-Validation finale sur juno avec la pile Intel (`juno_r4` contre `Data_juno`), prévue par l'équipe sur cette branche. Les nombres attendus sont ceux du § 5.2, à l'environnement près.
+### 5.3 Validation sur juno (pile Intel, 07/12/2026)
+
+Branche compilée avec la pile Intel de juno, comparée aux références r8 de `dev` d'onera/Cassiopee.
+
+- **r8** : tous les tests passent.
+- **r4** : 211 échecs. 188 sont communs avec le r4 gcc local ; les 18 échecs locaux absents sur juno sont les 16 d'environnement du conteneur (rendus OSMesa, tkinter, tests OCC) plus `prepareAMRDataPT_m3` et `enforceCurvaturePT_t1`, qui passent avec Intel.
+
+Les 23 échecs propres à juno, d'après leurs lignes `DIFF` :
+
+| Groupe | Tests | Lecture |
+|---|---|---|
+| bug de `dev` | `joinPT_t4` | la zone `join.11` passe de 469 points à 1 : le bug de `joinAll` (§ 6), qui dépend du contenu de la mémoire ; corrigé par diarrar/Cassiopee#18 |
+| dérive juste au-dessus de 1e-5 | `merge_t1` (L0 1,0008e-5), `computeGrad2_t1` (1,8e-5), `collarMesh_t1`, `collarMeshPT_t1` (1,5e-5 à 6e-5), `computeCurl_t1`, `computeNormCurlPT_t1`, `computeNormCurlPT_t2` (4,3e-5) | même famille que les dérives du § 6 : l'arithmétique en float place l'écart d'un côté ou de l'autre de la tolérance selon le compilateur |
+| décision qui bascule | `enforceCurvature2_t1`, `enforceCurvature2PT_t1` (165 points au lieu de 164 ; pendant d'`enforceCurvaturePT_t1`, qui échoue en gcc et passe avec Intel), `prepareAMRDataPT_t2` (80124 points au lieu de 80138), `setInterpDataIBMPT_t1`, `setInterpTransfersPT_t4` (donneurs), `MirabelleRefine_t1` (raccords), `booleanUnionPT_t1` (connectivité) | même profil que les tests de la même famille déjà classés |
+| à examiner | `coarsenPT_t1`, `refinePT_t1` (connectivité différente, coordonnées à 1,2 près), `streamSurf_t1`, `streamSurfPT_t1` (jusqu'à 3,8 en z), `getCellPlanarity_t1`, `getCellPlanarityPT_t1` (0,17 sur la distance de planéité), `stitchedHat_t1`, `stitchedHatPT_t1` (0,06 en y) | écarts trop grands pour une dérive ; à passer au script de comparaison géométrique (§ 5.4) sur juno |
+
+Hypothèse pour les écarts entre gcc et Intel : Intel compile en `-fp-model=precise`, mais avec `-xHost` il peut contracter multiplications et additions en FMA (un seul arrondi), ce que le gcc du conteneur ne fait pas faute de cibler un processeur qui l'offre. En float, cela suffit à faire passer un test limite d'un côté ou de l'autre de la tolérance. Non vérifié sur juno.
+
+### 5.4 Comparaison géométrique des échecs
+
+Le script [`SinglePrecision_compare.py`](SinglePrecision_compare.py) relance chaque test en échec et compare géométriquement chaque appel `testT` / `testA` à sa référence : nœuds appariés au plus proche voisin (tolérance 1e-5 de la diagonale), éléments et faces NGON comparés comme ensembles de nœuds appariés, champs comparés après renumérotation. Il classe ainsi chaque échec, et donne une liste à discuter avec les développeurs sans relire tous les `DIFF` :
+
+```
+cd $CASSIOPEE/Cassiopee     # environnement r4 chargé, références dans Data_<prod>_r4
+python3 ../docs/developers/SinglePrecision_compare.py ValidData_<prod>_r4/session-<date>.log -o r4compare.md
+```
+
+Il lit la liste des échecs dans le journal de session de `validCassiopee` (ou dans un fichier `Module/test.py`, ou sur la ligne de commande) et écrit un rapport Markdown, un CSV et les résultats bruts (JSON). Il ne juge que les coordonnées, la connectivité et les champs : un écart dans les conditions limites ou les raccords n'apparaît que dans les `DIFF` de `validCassiopee` (verdict `SAME_MESH`).
+
+Résultat sur les 206 échecs r4 du conteneur (gcc, 07/12) :
+
+| Verdict | Tests | Sens |
+|---|---|---|
+| `SAME_MESH` | 19 | coordonnées, connectivité et champs identiques à la tolérance près : l'écart est ailleurs (BC, raccords, données IBM) |
+| `SAME_MESH_RENUMBERED` | 20 | même maillage, autrement numéroté (tous dans Intersector) |
+| `SAME_MESH_FIELD_DRIFT` | 37 | même maillage, un champ diffère de moins de 1e-2 en relatif (gradients, divergences, cartes de qualité, Initiator) |
+| `SAME_MESH_FIELDS_DIFFER` | 26 | même maillage, un champ diffère de plus de 1e-2 : cellN, indicateurs, distances, ratios (décisions sur les champs) |
+| `DIFFERENT_CONNECTIVITY` | 13 | mêmes nœuds, éléments différents : Delaunay, booléens, `adaptCells`, `extractPlane` |
+| `DIFFERENT_NODES` | 17 | même nombre de nœuds, positions différentes : X-Ray, boîte orientée d'un cube, TTM, `enforcePoint`, `projectOrtho`, lignes de courant |
+| `DIFFERENT_SIZE` | 52 | taille différente : AMR, booléens NGON, mailleurs (T3mesher, mmgs, gapfixer), Modeler, OCC, `extractPlane` |
+| `NOT_JUDGED` | 11 | comparaisons d'objets ou de fichiers (`testO`, `testF`) |
+| `NO_COMPARISON` | 11 | environnement du conteneur (tkinter, tests OCC qui ne trouvent pas `cube.cgns`) |
+
+Soit 76 tests où le maillage est le même (avec, au plus, une dérive des champs), et 108 où le résultat change par une décision qui bascule. Le détail test par test est produit par le script.
+
+### 5.5 Validation à faire
+
+Passer le script sur juno, d'abord sur les 8 échecs « à examiner » du § 5.3, puis sur l'ensemble des échecs, pour avoir le même classement avec la pile Intel.
 
 ## 6. Écarts r4 restants
 
