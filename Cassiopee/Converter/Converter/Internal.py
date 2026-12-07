@@ -244,9 +244,13 @@ def isValue(node, value):
     # Node Value to ndarray
     if not isinstance(node[1], numpy.ndarray): nodeValue = numpy.array([node[1]]) # float or int or str not CGNS/Python compliant
     else: nodeValue = node[1]
-    # Comparison on ndarray
-    if value.dtype != nodeValue.dtype: return False
-    elif value.shape != nodeValue.shape: return False
+    # Comparison on ndarray: integers of any width compare exactly,
+    # a real value is compared in the precision of the node (float32 nodes)
+    if value.dtype.kind in 'iu' and nodeValue.dtype.kind in 'iu': pass
+    elif value.dtype.kind == 'f' and nodeValue.dtype.kind == 'f':
+      value = value.astype(nodeValue.dtype)
+    elif value.dtype != nodeValue.dtype: return False
+    if value.shape != nodeValue.shape: return False
     res = (value == nodeValue)
     return res.all()
   # String Case
