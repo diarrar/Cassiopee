@@ -276,10 +276,11 @@ def checkObject_(objet, refObjet, reference):
                 print(f"DIFF: object value differs from {reference} "
                       f"(max. diff={numpy.max(diff):g}).")
                 return False
-    elif isinstance(refObjet, list): # liste
-        for i, ai in enumerate(refObjet):
-            if not checkObject_(objet[i], ai, reference): return False
-    elif isinstance(refObjet, tuple): # tuple
+    elif isinstance(refObjet, (list, tuple)): # liste ou tuple
+        if len(objet) != len(refObjet):
+            print(f"DIFF: object length differs from {reference}. "
+                  f"current: {len(objet)}, ref: {len(refObjet)}.")
+            return False
         for i, ai in enumerate(refObjet):
             if not checkObject_(objet[i], ai, reference): return False
     elif refObjet != objet: # autre objet
