@@ -10,7 +10,7 @@
 - **Résultat** :
   - les 19 modules compilent et s'installent en r4 et en r8 avec gcc 13 (vérifié les 26 et 27/11/2026) ;
   - en r8, la branche donne exactement les mêmes résultats que `dev` sur tous les tests qui passent sur `dev` (1435 sur 1446 au 27/11) ; les 11 autres échouent pour des raisons d'environnement, dans les deux cas ;
-  - en r4, 1232 à 1233 tests sur 1440 passent contre les références r8, avec les tolérances r4 (1e-5), sur deux runs le 26/11 ; au 27/11, 1237 sur 1446, puis 1240 (85,8 %) attendus après le correctif de tolérance AMR, nombre confirmé les 03/12 et 07/12 après de nouvelles synchronisations avec `dev` (§ 5.2) ;
+  - en r4, 1232 à 1233 tests sur 1440 passent contre les références r8, avec les tolérances r4 (1e-5), sur deux runs le 26/11 ; au 27/11, 1237 sur 1446, puis 1240 (85,8 %) attendus après le correctif de tolérance AMR, nombre confirmé les 03/12 et 07/12 après de nouvelles synchronisations avec `dev`, puis 205 le 14/12 (§ 5.2) ;
   - sur juno avec la pile Intel (07/12), tous les tests passent en r8 ; en r4, 211 échecs, dont 188 communs avec gcc (§ 5.3) ;
   - 201 des 208 échecs sont ceux déjà analysés au 19/11 : 94 sont reproduits par le r8 sur des données arrondies en float (donc dus à la précision des données et non à un bug), les autres sont des dérives numériques faibles, des égalités dans les données de test ou des effets d'environnement. Les 7 nouveaux sont 6 tests AMR ajoutés depuis par `dev`, et `joinPT_t4`, qui a révélé un bug latent de `dev` (§ 5 et § 6).
 - **Effets de bord utiles** : une vingtaine de bugs présents aussi en double précision, trouvés grâce au r4, ont été corrigés et proposés à onera/Cassiopee (§ 8).
@@ -104,6 +104,8 @@ En analysant `prepareAMRDataPT_m3`, il est apparu qu'en r4, l'identification gé
 | `dev` r8 (`8515b8c`) | 1432 | 11 + 1 TIMEOUT | les 11 échecs d'environnement ; de nouveau le blocage ponctuel d'`adaptMeshPT_m1` |
 | branche r8 (`38d9655`) | 1435 | 11 | **mêmes échecs que `dev`, aucune différence** |
 | branche r4 (`38d9655`) | 1240 | 206 | exactement les échecs attendus : ceux du troisième run, moins les 3 tests `prepAMRFull_*` corrigés ; aucun nouvel échec apporté par `dev` |
+
+**Sixième run, 14/12, après fusion de `dev` `f6781e7`** (412 fichiers, dont la réorganisation de `Generator/AMR.py` et de `Connector/AMR.py` et le nouveau module `Apps/Adapt` ; branche `74e1087`) : `dev` r8 1436 OK et 11 + 1 TIMEOUT (`adaptMeshPT_m1`, blocage ponctuel) ; branche r8 1439 OK et 11 échecs, **les mêmes que `dev`** ; branche r4 1245 OK et **205 échecs** (1450 tests). Par rapport au cinquième run, `prepareAMRDataPT_t1` et `prepareAMRDataPT_m1` passent désormais en r4 (refonte AMR de `dev`, #906), et `joinPT_t4` échoue de nouveau : c'est le bug de `joinAll` (§ 6), intermittent (une exécution sur trois réduit une zone à un seul point), corrigé par diarrar/Cassiopee#18.
 
 **Cinquième run, 07/12, après fusion de `dev` `4cac089`** (47 fichiers ; branche `118e045`) : `dev` r8 1435 OK et 11 + 1 TIMEOUT (`adaptMeshPT_m1`, blocage ponctuel) ; branche r8 1438 OK et 11 échecs, **les mêmes que `dev`** ; branche r4 1243 OK et **206 échecs, exactement les mêmes qu'au quatrième run** (la base compte 1449 tests).
 
