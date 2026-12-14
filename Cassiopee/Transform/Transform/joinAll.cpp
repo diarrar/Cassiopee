@@ -122,6 +122,7 @@ PyObject* K_TRANSFORM::joinAll(PyObject* self, PyObject* args)
       K_ARRAY::extractVars(eltType[k], eltTypesk);
 
       E_Int nck = cn[k]->getNConnect();
+      E_Bool kept = false; // points of zone k are counted once
       for (E_Int ic = 0; ic < nck; ic++)
       {
         char* eltTypConn = eltTypesk[ic];
@@ -129,7 +130,7 @@ PyObject* K_TRANSFORM::joinAll(PyObject* self, PyObject* args)
         // Check dimensionality: merge if identical
         if (dimRef == -1) dimRef = dim;
         else if (dim != dimRef) { indir[k].push_back(-2); missed++; continue; }
-        npts += nptsk;
+        if (!kept) { npts += nptsk; kept = true; }
         // Add default value in mapping table
         indir[k].push_back(-1);
         // Concatenate elttypes, discard duplicates
@@ -308,6 +309,14 @@ PyObject* K_TRANSFORM::joinAll(PyObject* self, PyObject* args)
       // Skip if the ref elt type is NGON and if current elt type is not NGON
       // NB: Dissimilar BE elt types can be combined to form ME
       if (K_STRING::cmp(eltRef, "NGON") == 0 and indir[k][0] < 0) continue;
+      // Skip zones without any kept connectivity: their points are not
+      // counted in npts
+      {
+        E_Bool kept = false;
+        for (size_t ic = 0; ic < indir[k].size(); ic++)
+          if (indir[k][ic] != -2) { kept = true; break; }
+        if (!kept) continue;
+      }
 
       nptsk = unstructF[k]->getSize();
       // Copie des champs aux noeuds
