@@ -501,12 +501,16 @@ def bcastZone(z, root=0, coord=True, variables=[]):
             Internal._createUniqueChild(n, 'CoordinateY', 'DataArray_t', value=py)
             Internal._createUniqueChild(n, 'CoordinateZ', 'DataArray_t', value=pz)
 
-    for cpt, var in enumerate(variables):
-        loc = 'centers' if 'centers' in var else 'nodes'
-        var = var.replace('centers:','')
+    for var in variables:
+        loc, var = _splitVarLoc__(var)
+        flowSol = Internal.__FlowSolutionNodes__ if loc == 'nodes' else Internal.__FlowSolutionCenters__
 
         if rank == root:
-            pv = Internal.getNodeFromName2(z, var)[1]
+            # the variable is taken in the container of its location
+            n = Internal.getNodeFromName1(z, flowSol)
+            if n is not None: n = Internal.getNodeFromName1(n, var)
+            if n is None: n = Internal.getNodeFromName2(z, var)
+            pv = n[1]
             sv = pv.shape
         else:
             sv = None
@@ -519,14 +523,12 @@ def bcastZone(z, root=0, coord=True, variables=[]):
         KCOMM.Bcast([pv,MPI.DOUBLE], root)
 
         if rank != root:
-            # Reconstruction de la zone
-            flowSol = Internal.__FlowSolutionNodes__ if loc == 'nodes' else Internal.__FlowSolutionCenters__
-            if cpt == 0:
+            # Reconstruction de la zone: one container per location
+            n = Internal.getNodeFromName1(zp, flowSol)
+            if n is None:
                 Internal._createUniqueChild(zp, flowSol, 'FlowSolution_t')
                 n = Internal.getNodeFromName1(zp, flowSol)
                 if loc == 'centers': Internal._createUniqueChild(n, 'GridLocation', 'GridLocation_t', 'CellCenter')
-            else:
-                n = Internal.getNodeFromName1(zp, flowSol)
             Internal._createUniqueChild(n, var, 'DataArray_t', value=pv)
 
     if rank == root:
@@ -535,11 +537,21 @@ def bcastZone(z, root=0, coord=True, variables=[]):
         if not coord: Internal._rmNodesFromType(zp, 'GridCoordinates_t')
         if variables == []: Internal._rmNodesFromType(zp, 'FlowSolution_t')
         else:
+            kept = [_splitVarLoc__(var) for var in variables]
             varszp = C.getVarNames(zp, excludeXYZ=True, loc='both')[0]
             for var in varszp:
-                if var not in variables:
-                    Internal._rmNodesFromName(zp, var.replace('centers:',''))
+                loc, name = _splitVarLoc__(var)
+                if (loc, name) not in kept:
+                    flowSol = Internal.__FlowSolutionNodes__ if loc == 'nodes' else Internal.__FlowSolutionCenters__
+                    n = Internal.getNodeFromName1(zp, flowSol)
+                    if n is not None: Internal._rmNodesFromName1(n, name)
     return zp
+
+# Return the location ('nodes' or 'centers') and the name of a variable
+def _splitVarLoc__(var):
+    if var.startswith('centers:'): return 'centers', var[8:]
+    if var.startswith('nodes:'): return 'nodes', var[6:]
+    return 'nodes', var
 
 #==============================================================================
 # get size of data
