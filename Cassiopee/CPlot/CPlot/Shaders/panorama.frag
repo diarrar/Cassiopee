@@ -1,6 +1,8 @@
 // panorama - 360 texture from 6 cube textures of a cube map
 #version 150 compatibility
 
+#define E_PI 3.1415926535897932384626433832795
+
 uniform sampler2D cube_left;
 uniform sampler2D cube_right;
 uniform sampler2D cube_bottom;
@@ -8,16 +10,14 @@ uniform sampler2D cube_top;
 uniform sampler2D cube_back;
 uniform sampler2D cube_front;
 
-#define M_PI 3.1415926535897932384626433832795
-
 void main(void) 
 {
   vec2 texcoord;
   texcoord = gl_TexCoord[0].xy;
   vec4 color;
 
-  float theta = -M_PI + texcoord.x * 2. * M_PI; // between -pi and pi
-  float phi = -M_PI/2. + texcoord.y * M_PI; // between -pi/2 and pi/2
+  float theta = -E_PI + texcoord.x * 2. * E_PI; // between -pi and pi
+  float phi = -E_PI/2. + texcoord.y * E_PI; // between -pi/2 and pi/2
 
   float x = cos(phi) * sin(theta);
   float y = sin(phi);

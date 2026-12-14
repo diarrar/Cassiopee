@@ -125,7 +125,8 @@ def setExportRes(event=None):
 
 def setTheme(event=None):
     theme = VARS[9].get()
-    TTK.setTheme(theme)
+    TTK.setTheme(theme, CTK.WIDGETS['masterWin'],
+                 CTK.GENERALFONT, CTK.FRAMEFONT)
     CTK.PREFS['guitheme'] = theme
 
 def updateThemeList(event=None):
@@ -133,7 +134,7 @@ def updateThemeList(event=None):
     m.delete(0, TK.END)
     allvars = TTK.getAvailableThemes()
     for i in allvars:
-        m.add_command(label=i, command=lambda v=VARS[9],l=i:TTK.setTheme(l))
+        m.add_command(label=i, command=lambda v=VARS[9],l=i:TTK.setTheme(l, CTK.WIDGETS['masterWin'], CTK.GENERALFONT, CTK.FRAMEFONT))
 
 def updateThemeList2(event=None):
     allvars = TTK.getAvailableThemes()
@@ -327,7 +328,7 @@ def createApp(win):
     B = TTK.Label(Frame, text="Export")
     B.grid(row=r, column=0, sticky=TK.EW)
     BB = CTK.infoBulle(parent=B, text='Resolution for image export.')
-    B = TTK.Entry(Frame, textvariable=VARS[8], background='White', width=5)
+    B = TTK.Entry(Frame, textvariable=VARS[8], width=5)
     B.bind('<Return>', setExportRes)
     BB = CTK.infoBulle(parent=B, text='Resolution for image export.')
     B.grid(row=r, column=1, sticky=TK.EW)
@@ -345,7 +346,7 @@ def createApp(win):
     #B = TK.Label(Frame, text="Auto open")
     #B.grid(row=r, column=0, sticky=TK.EW)
     #BB = CTK.infoBulle(parent=B, text='Open automatically these apps for next restart (tkTree;tkBC;...)')
-    #B = TK.Entry(Frame, textvariable=VARS[4], background='White')
+    #B = TK.Entry(Frame, textvariable=VARS[4])
     #BB = CTK.infoBulle(parent=B, text='Apps opened for next restart (tkTree;tkBC;...)')
     #B.grid(row=r, column=1, sticky=TK.EW)
     #r += 1
