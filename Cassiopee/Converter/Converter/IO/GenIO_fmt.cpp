@@ -27,9 +27,14 @@
 # include "Def/DefFunction.h"
 #include <errno.h>
 #include <limits.h>
+#include <algorithm>
 
 using namespace std;
 using namespace K_FLD;
+
+// Words of numbers longer than NUMBERLENGTH characters are read to their
+// end, but only their first NUMBERLENGTH characters are kept
+#define NUMBERLENGTH 255
 
 //=============================================================================
 /* Verifie si word match dans buf.
@@ -384,7 +389,7 @@ E_Int K_IO::GenIO::readDouble(FILE* ptrFile, E_Float& value,
   E_Int i = 0;
   E_Int fc;
   char c;
-  char number[256];
+  char number[NUMBERLENGTH+1];
 
   if (formatLength == -1) // no formatLength imposed
   {
@@ -399,7 +404,7 @@ E_Int K_IO::GenIO::readDouble(FILE* ptrFile, E_Float& value,
       if (c != ' ' && c != '\n' && c != '\r' && c != ',' && c != '>' 
           && c != '<' && c != '\v' && c != '\t' 
           && c != ';' && c != '(')
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;} 
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;} 
     }
   }
   else
@@ -409,12 +414,12 @@ E_Int K_IO::GenIO::readDouble(FILE* ptrFile, E_Float& value,
     {
       c = fgetc(ptrFile);
       if (c != ' ' && c != '\n' && c != '\r')
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
       if (c != '\n' && c != '\r') fc++;
     }
   }
 
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
   value = strtod(number, NULL);
   //printf("number %s " SF_F_ " " SF_D_ "\n", number, value, formatLength);
 
@@ -438,7 +443,7 @@ E_Int K_IO::GenIO::readDouble(FILE* ptrFile, E_Float& value,
 E_Int K_IO::GenIO::readDouble(char* buf, E_Int size, E_Int& pos, 
                               E_Float& value)
 {
-  char number[256];
+  char number[NUMBERLENGTH+1];
   int i = 0;
   int c;
   
@@ -455,10 +460,10 @@ E_Int K_IO::GenIO::readDouble(char* buf, E_Int size, E_Int& pos,
       if (c != ' ' && c != '\n' && c != '\r' && c != ',' && c != '>' 
           && c != '<' && c != '\v' && c != '\t' && c != '/' 
           && c != ';' && c != '(')
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
     }
 
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
   errno = 0;
   value = strtod(number, NULL);
   //printf("number: " SF_F_ " %s\n", value, number);
@@ -493,7 +498,7 @@ E_Int K_IO::GenIO::readInt(FILE* ptrFile, E_Int& value,
   E_Int i = 0; // nbre de caracteres lus
   E_Int fc;
   char c;
-  char number[256];
+  char number[NUMBERLENGTH+1];
 
   if (formatLength == -1) // no formatLength imposed
   {
@@ -508,7 +513,7 @@ E_Int K_IO::GenIO::readInt(FILE* ptrFile, E_Int& value,
       if (c != ' ' && c != '\n' && c != '\r' && c != ',' && c != '>' 
           && c != '<' && c != '\v' && c != '\t' && c != '/' 
           && c != ';' && c!= '(')
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}  
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}  
     }
   }
   else
@@ -518,12 +523,12 @@ E_Int K_IO::GenIO::readInt(FILE* ptrFile, E_Int& value,
     {
       c = fgetc(ptrFile);
       if (c != ' ' && c != '\n'&& c != '\r')
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
       if (c != '\n' && c != '\r') fc++;
     }
   }
 
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
   errno = 0;
   value = strtol(number, NULL, 0);
   //printf("number: " SF_D_ " string: %s errno=" SF_D_ "\n", value, number, errno);
@@ -548,7 +553,7 @@ E_Int K_IO::GenIO::readHexaInt(FILE* ptrFile, E_Int& value,
   E_Int i = 0; // nbre de caracteres lus
   E_Int fc;
   char c;
-  char number[256];
+  char number[NUMBERLENGTH+1];
 
   if (formatLength == -1) // no formatLength imposed
   {
@@ -563,7 +568,7 @@ E_Int K_IO::GenIO::readHexaInt(FILE* ptrFile, E_Int& value,
       if (c != ' ' && c != '\n' && c != '\r' && c != ',' && c != '>' 
           && c != '<' && c != '\v' && c != '\t' && c != '/' 
           && c != ';' && c != '(')
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}  
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}  
     }
   }
   else
@@ -573,12 +578,12 @@ E_Int K_IO::GenIO::readHexaInt(FILE* ptrFile, E_Int& value,
     {
       c = fgetc(ptrFile);
       if (c != ' ' && c != '\n'&& c != '\r')
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
       if (c != '\n' && c != '\r') fc++;
     }
   }
 
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
   errno = 0;
   value = strtol(number, NULL, 16);
   //printf("number: " SF_D_ " %s\n", value, number);
@@ -603,7 +608,7 @@ E_Int K_IO::GenIO::readHexaInt(FILE* ptrFile, E_Int& value,
 //=============================================================================
 E_Int K_IO::GenIO::readInt(char* buf, E_Int size, E_Int& pos, E_Int& value)
 {
-  char number[256];
+  char number[NUMBERLENGTH+1];
   int i = 0; // nbre de caracteres valides lus
   int c;
   
@@ -620,10 +625,10 @@ E_Int K_IO::GenIO::readInt(char* buf, E_Int size, E_Int& pos, E_Int& value)
       if (c != ' ' && c != '\n' && c != '\r' && c != ',' && c != '>' 
           && c != '<' && c != '\v' && c != '\t' && c != '/' 
           && c != ';' && c != '(')
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
     }
 
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
   errno = 0;
   value = strtol(number, NULL, 0);
   //printf("number : " SF_D_ " %s " SF_D_ "\n", value, number, i);
@@ -648,7 +653,7 @@ E_Int K_IO::GenIO::readIntTuple(FILE* ptrFile, E_Int& value)
 {
   E_Int i = 0;
   char c;
-  char number[256];
+  char number[NUMBERLENGTH+1];
   
   c = fgetc(ptrFile);
   // Avance jusqu'a un tuple lisible
@@ -660,10 +665,10 @@ E_Int K_IO::GenIO::readIntTuple(FILE* ptrFile, E_Int& value)
   // Lit la premiere valeur du tuple
   while (c != EOF && c != ' ' && c != '/' && c != '\n' && c != '\r')
   {
-    {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+    {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
     c = fgetc(ptrFile);
   }
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
   
   // Lit les autres valeurs (si il y en a)
   while (c != EOF && c != ' ' && c != '\n' && c != '\r')
@@ -690,7 +695,7 @@ E_Int K_IO::GenIO::readIntTuple2(FILE* ptrFile, E_Int& value1, E_Int& value2)
 {
   E_Int i = 0;
   char c;
-  char number[256];
+  char number[NUMBERLENGTH+1];
   
   c = fgetc(ptrFile);
   // Avance jusqu'a un tuple lisible
@@ -702,10 +707,10 @@ E_Int K_IO::GenIO::readIntTuple2(FILE* ptrFile, E_Int& value1, E_Int& value2)
   // Lit la premiere valeur du tuple
   while (c != EOF && c != ' ' && c != '/' && c != '\n' && c != '\r')
   {
-    {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+    {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
     c = fgetc(ptrFile);
   }
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
 
   value1 = strtol(number, NULL, 0);
 
@@ -713,10 +718,10 @@ E_Int K_IO::GenIO::readIntTuple2(FILE* ptrFile, E_Int& value1, E_Int& value2)
   i = 0;
   while (c != EOF && c != ' ' && c != '/' && c != '\n' && c != '\r')
   {
-    {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+    {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
     c = fgetc(ptrFile);
   }
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
 
   value2 = strtol(number, NULL, 0);
 
@@ -743,7 +748,7 @@ E_Int K_IO::GenIO::readIntTuple3(FILE* ptrFile, E_Int& value1, E_Int& value2, E_
 {
   E_Int i = 0;
   char c;
-  char number[256];
+  char number[NUMBERLENGTH+1];
   
   value1 = -1; value2 = -1; value3 = -1;
 
@@ -757,10 +762,10 @@ E_Int K_IO::GenIO::readIntTuple3(FILE* ptrFile, E_Int& value1, E_Int& value2, E_
   // Lit la premiere valeur du tuple
   while (c != EOF && c != ' ' && c != '/' && c != '\n' && c != '\r')
   {
-    {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+    {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
     c = fgetc(ptrFile);
   }
-  number[i] = '\0';
+  number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
 
   value1 = strtol(number, NULL, 0);
 
@@ -770,10 +775,10 @@ E_Int K_IO::GenIO::readIntTuple3(FILE* ptrFile, E_Int& value1, E_Int& value2, E_
     i = 0;
     while (c != EOF && c != ' ' && c != '/' && c != '\n' && c != '\r')
     {
-      {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+      {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
       c = fgetc(ptrFile);
     }
-    number[i] = '\0';
+    number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
 
     value2 = strtol(number, NULL, 0);
 
@@ -783,10 +788,10 @@ E_Int K_IO::GenIO::readIntTuple3(FILE* ptrFile, E_Int& value1, E_Int& value2, E_
       i = 0;
       while (c != EOF && c != ' ' && c != '/' && c != '\n' && c != '\r')
       {
-        {number[i] = c; if (c == 'D') number[i] = 'E'; i++;}
+        {if (i < NUMBERLENGTH) {number[i] = c; if (c == 'D') number[i] = 'E';} i++;}
         c = fgetc(ptrFile);
       }
-      number[i] = '\0';
+      number[std::min(i, (decltype(i))NUMBERLENGTH)] = '\0';
 
       value3 = strtol(number, NULL, 0);
     }
