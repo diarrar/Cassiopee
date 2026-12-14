@@ -236,7 +236,7 @@ def getInstallPaths():
     pmodulesDir = os.path.join(parentDirname, 'PModules')
     if not os.path.isdir(pmodulesDir): pmodulesDir = None
     fspluginsDirs = []
-    if '_coda' in os.getenv("ELSAPROD"):
+    if '_coda' in os.getenv("ELSAPROD", ""):
         fspluginsDir = os.path.join(parentDirname, 'FSPlugins')
         if not os.path.isdir(fspluginsDir):
             fspluginsDir = os.getenv('FSPLUGINS', None)
@@ -251,10 +251,12 @@ def getInstallPaths():
 
 def checkEnvironment():
     # Check environment
-    cassiopee = os.getenv('CASSIOPEE')
-    if cassiopee is None or cassiopee == '':
-        print('Error: CASSIOPEE must be present in your environment.')
-        sys.exit()
+    cassiopee = os.getenv('CASSIOPEE', "")
+    if not cassiopee:
+        print("Error: Environment variable CASSIOPEE must be set.\n"
+              "CASSIOPEE identifies the root directory of the Cassiopee "
+              "repository.")
+        sys.exit(1)
 
     # Cannot work because of symbolic links to prods on juno
     #if os.path.join(cassiopee, "Cassiopee") != getInstallPaths()[0]:
@@ -1780,11 +1782,12 @@ def setGUITitleBar(loc='GLOBAL'):
     if not INTERACTIVE: return
     # Machine name
     machine = socket.gethostname()
-    title = '*Cassiopee* valid {} : {} @ {}'.format(loc, os.getenv("ELSAPROD"),
-                                                    machine)
+    elsaprod = os.getenv("ELSAPROD", "")
+    if elsaprod: elsaprod = f": {elsaprod} "
+    title = f"*Cassiopee* valid {loc} {elsaprod}@ {machine}"
     gitBranch = Dist.getGitBranch()
     if gitBranch and gitBranch != "main":
-        title += " (branch {})".format(gitBranch)
+        title += f" (branch {gitBranch})"
     Master.title(title)
 
 #==============================================================================
@@ -1966,7 +1969,7 @@ def main():
         Frame.grid(row=0, column=0, sticky=TK.EW)
 
         Listbox = TK.Listbox(Frame, selectmode=TK.EXTENDED, width=125,
-                             height=39, background='White')
+                             height=39)
         Listbox.grid(row=0, column=0, columnspan=11, sticky=TK.NSEW)
 
         Scrollbar = TK.Scrollbar(Frame, orient=TK.VERTICAL)
@@ -1983,7 +1986,7 @@ def main():
         ProgressLabel.grid(row=1, column=1, sticky=TK.EW)
 
         Filter = TK.StringVar(Master)
-        TextFilter = TK.Entry(Frame, textvariable=Filter, background='White',
+        TextFilter = TK.Entry(Frame, textvariable=Filter,
                               width=50)
         TextFilter.bind('<KeyRelease>', filterTestList)
         TextFilter.grid(row=1, column=2, columnspan=3, sticky=TK.EW)
@@ -2013,7 +2016,7 @@ def main():
         Button.grid(row=1, column=8, sticky=TK.EW)
 
         Threads = TK.StringVar(Master)
-        TextThreads = TK.Entry(Frame, textvariable=Threads, background='White',
+        TextThreads = TK.Entry(Frame, textvariable=Threads,
                                width=3)
         TextThreads.grid(row=1, column=9, columnspan=2, sticky=TK.EW)
         TextThreads.bind('<Return>', setThreads)
