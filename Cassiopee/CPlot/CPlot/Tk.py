@@ -8,7 +8,6 @@ from . import CPlot as CP
 import Transform.PyTree as T
 import Post.PyTree as P
 from . import PyTree as CPlot
-from . import Panels
 from . import iconics
 import os, os.path
 import re, fnmatch
@@ -560,6 +559,7 @@ def fixFileString2__(file):
 def loadFile(event=None):
     global FILE; global t; global Nb; global Nz; global __FIELD__
     import tkinter.filedialog as tkFileDialog
+    from . import Panels
     files = tkFileDialog.askopenfilenames(
         filetypes=fileTypes, initialfile=FILE, multiple=1)
     if files == '' or files is None or files == (): # user cancel
@@ -598,6 +598,7 @@ def loadFile(event=None):
 def addFile():
     global t; global Nb; global Nz
     import tkinter.filedialog as tkFileDialog
+    from . import Panels
     files = tkFileDialog.askopenfilenames(
         filetypes=fileTypes, initialfile=FILE, multiple=1)
     if files == '' or files is None or files == (): # user cancel
@@ -678,6 +679,7 @@ def quickSaveFile(event=None):
 #==============================================================================
 def quickReloadFile(event=None):
     global t; global Nb; global Nz; global __FIELD__
+    from . import Panels
     try:
         t = C.convertFile2PyTree(FILE, density=1.)
         t = upgradeTree(t)
@@ -1257,17 +1259,17 @@ class infoBulle(TK.Toplevel):
         self.btype = btype
         if btype == 1: # menu
             if textVariable is not None:
-                l = TK.Label(self, textvariable=textVariable, bg="white",
+                l = TK.Label(self, textvariable=textVariable, bg="white", fg="black",
                              justify='right', takefocus=0)
             else:
-                l = TK.Label(self, text=text, bg="white", justify='right',
+                l = TK.Label(self, text=text, bg="white", fg="black", justify='right',
                              takefocus=0)
         else: # std label
             if textVariable is not None:
-                l = TK.Label(self, textvariable=textVariable, bg="yellow",
+                l = TK.Label(self, textvariable=textVariable, bg="yellow", fg="black",
                              justify='left', takefocus=0)
             else:
-                l = TK.Label(self, text=text, bg="yellow", justify='left',
+                l = TK.Label(self, text=text, bg="yellow", fg="black", justify='left',
                              takefocus=0)
         l.update_idletasks()
         l.pack()
@@ -1522,6 +1524,8 @@ def toolBar(win, mode=0):
 def minimal(title, show=True, mode=0):
 
     global TXT, TKTREE
+    from . import Panels
+
     win = TK.Tk()
     WIDGETS['masterWin'] = win
     if not show: win.withdraw()
@@ -1529,7 +1533,8 @@ def minimal(title, show=True, mode=0):
 
     # ttk style
     TTK.installLocalThemes(win)
-    TTK.setTheme(PREFS.get('guitheme', 'None'))
+    TTK.setTheme(PREFS.get('guitheme', 'None'), WIDGETS['masterWin'],
+                 GENERALFONT, FRAMEFONT)
 
     win.protocol("WM_DELETE_WINDOW", Quit)
     win.bind('<Control-Key-s>', quickSaveFile)
@@ -1620,7 +1625,7 @@ def minimal(title, show=True, mode=0):
     toolBar(win, mode=mode)
 
     # Text only
-    #TXT = TK.Text(win, width=30, height=1, background='White', font=TEXTFONT)
+    #TXT = TK.Text(win, width=30, height=1, font=TEXTFONT)
     #TXT.tag_config("Error", foreground="red")
     #TXT.tag_config("Warning", foreground="green")
     #TXT.mark_set('START', TK.INSERT)
@@ -1630,7 +1635,7 @@ def minimal(title, show=True, mode=0):
     # Text + search entry pour Cortano
     F = TTK.Frame(win, width=30, height=1, takefocus=1)
     F.columnconfigure(0, weight=1)
-    TXT = TTK.Text(F, width=30, height=1, background='White', font=TEXTFONT)
+    TXT = TTK.Text(F, width=30, height=1, font=TEXTFONT)
     TXT.tag_config("Error", foreground="red")
     TXT.tag_config("Warning", foreground="green")
     TXT.mark_set('START', TK.INSERT)
@@ -1996,6 +2001,7 @@ def GIF(Function, functionName='myFunction', *args):
     if __MAINTREE__ <= 0:
         TXT.insert('START', 'Fail on a temporary tree.\n')
         TXT.insert('START', 'Error: ', 'Error'); return
+    from . import Panels
 
     # Fonction appliquee a CTK.t
     nzs = CPlot.getSelectedZones()
@@ -2035,6 +2041,7 @@ def GIF(Function, functionName='myFunction', *args):
 # Mail current image to friends
 #===============================================================================
 def mail2Friends():
+    from . import Panels
     # Open panel for 'mail'+'message'
     Panels.openMailWindow()
     #Panels.mailData['mailWindow'].master.wait_window(Panels.mailData['mailWindow'])
@@ -2043,6 +2050,7 @@ def mail2Friends():
 # Save image to document (odt)
 #===============================================================================
 def save2Doc():
+    from . import Panels
     # Open panel for doc
     Panels.openDocWindow()
     #Panels.docData['docWindow'].master.wait_window(Panels.docData['docWindow'])

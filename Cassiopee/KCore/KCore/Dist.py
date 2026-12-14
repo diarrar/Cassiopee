@@ -56,6 +56,14 @@ def setConfigDict(installDict=None):
             pass
         installDict = {**installDict, **installDictUser}
 
+        # Expand environment variables in the include and library paths
+        for config in installDict.values():
+            for key in ("additionalIncludePaths", "additionalLibPaths"):
+                if key in config:
+                    config[key] = [
+                        os.path.expandvars(path) for path in config[key]
+                    ]
+
     cassProd = None
     # prod est tout d'abord cherche dans le dictionnaire
     if prod is not None:
@@ -161,7 +169,7 @@ def getSystem():
 def getDataFolderName(name='Data'):
     elsaprod = os.getenv("ELSAPROD")
     if elsaprod is not None: name += '_' + elsaprod
-    else: name += '_xx'
+    else: name += '_Cassiopee'
     if sys.version_info[0] == 2: name += '2'
     return name
 
@@ -179,7 +187,7 @@ def checkAll(summary=True):
         out += ['Python: %s'%pythonVersion]
     except: out += ['Python: include is missing.']
     try:
-        (numpyVersion, numpyIncDir, numpyLibDir) = checkNumpy()
+        numpyVersion, numpyIncDir, numpyLibDir = checkNumpy()
         out += ['Numpy: %s'%numpyVersion]
     except: out += ['Numpy: is missing or numpy includes are missing.']
     (ok, CppLibs, CppLibPaths) = checkCppLibs()
@@ -417,7 +425,8 @@ def writeEnvs(installPath, libPath):
     # sh ou bash
     # usage: source $CASSIOPEE/Dist/bin/$ELSAPROD/env_Cassiopee.sh
     os.makedirs(envPath, exist_ok=True)
-    with open(envPath+"env_Cassiopee.sh", 'w') as p:
+    filename = os.path.join(envPath, "env_Cassiopee.sh")
+    with open(filename, 'w') as p:
         p.write("ulimit -s unlimited\n")
         if cassiopee != '': p.write("export CASSIOPEE=%s\n"%cassiopee)
         if elsaprod != '': p.write("export ELSAPROD=%s\n"%elsaprod)
@@ -443,7 +452,8 @@ def writeEnvs(installPath, libPath):
 
     # csh ou tcsh
     # usage: source $CASSIOPEE/Dist/bin/ELSAPROD/env_Cassiopee.csh
-    with open(envPath+"env_Cassiopee.csh", 'w') as p:
+    filename = os.path.join(envPath, "env_Cassiopee.csh")
+    with open(filename, 'w') as p:
         p.write("limit stacksize unlimited\n")
         if cassiopee != '': p.write("setenv CASSIOPEE %s\n"%cassiopee)
         if elsaprod != '': p.write("setenv ELSAPROD %s\n"%elsaprod)
@@ -468,7 +478,8 @@ def writeEnvs(installPath, libPath):
             p.write("endif\n")
 
     # bat
-    with open(envPath+"env_Cassiopee.bat", 'w') as p:
+    filename = os.path.join(envPath, "env_Cassiopee.bat")
+    with open(filename, 'w') as p:
         p.write("path = "+libPath+";"+cmdPath+"%PATH%\n")
         p.write("set PYTHONPATH="+installPath+";%PYTHONPATH%\n")
         p.write("set OMP_NUM_THREADS=%NUMBER_OF_PROCESSORS%\n")
@@ -476,7 +487,8 @@ def writeEnvs(installPath, libPath):
     # module
     # usage: module use $CASSIOPEE/Dist
     # module load cassiopee
-    with open(envPath+"mod_cassiopee", 'w') as p:
+    filename = os.path.join(envPath, "mod_cassiopee")
+    with open(filename, 'w') as p:
         p.write("#%Module1.0#####################################################################\n")
         p.write("##\n")
         p.write("## CASSIOPEE\n")
@@ -646,6 +658,7 @@ def getFortranModDirPrefix():
     f90compiler = getFromConfigDict("f90compiler", "gfortran")
     if f90compiler == 'ifort': return '-module'
     elif f90compiler == 'ifort.exe': return '-module'
+    elif f90compiler == 'ifort': return '-module'
     elif f90compiler == 'gfortran': return '-J'
     elif f90compiler == 'g95': return '-fmod'
     else: return ''
@@ -1290,7 +1303,7 @@ def checkModuleCassiopee(modname):
         modLibDir = getLibPath()
         version = getattr(module, "__version__", None)
         return version, modIncDir, modLibDir
-    except ImportError as e:
+    except (ImportError, ModuleNotFoundError) as e:
         raise ImportError(
             f"Error: {modname.lower()} library is required for the compilation "
             "of this module."
@@ -1307,7 +1320,7 @@ def checkModuleFast(modname):
         modLibDir = getLibPath()
         version = getattr(module, "__version__", None)
         return version, modIncDir, modLibDir
-    except ImportError as e:
+    except (ImportError, ModuleNotFoundError) as e:
         raise ImportError(
             f"Error: {modname.lower()} library is required for the compilation "
             "of this module."
@@ -1574,6 +1587,7 @@ def getOCCModules(OCCIncDir=None):
                     version = (int(version[0]), int(version[1]))
 
     #print("version", version)
+    allMods = []
     if version[0] <= 6:
         allMods = [
             "FWOSPlugin", "TKPLCAF", "PTKernel", "TKPrim",
@@ -1590,69 +1604,73 @@ def getOCCModules(OCCIncDir=None):
             "TKMath", "TKXMesh", "TKMesh", "TKXmlL",
             "TKMeshVS", "TKXml", "TKNIS", "TKXmlTObj",
             "TKOffset", "TKXmlXCAF", "TKOpenGl", "TKXSBase",
-            "TKPCAF"]
-    elif version[0] == 7 and version[1] <= 5:
-        allMods = [
-            "TKBinL", "TKBin", "TKBinTObj",
-            "TKBinXCAF", "TKBool", "TKBO", "TKBRep",
-            "TKCAF", "TKCDF", "TKDCAF", "TKDraw", "TKernel",
-            "TKFeat", "TKFillet", "TKG2d", "TKG3d", "TKGeomAlgo",
-            "TKGeomBase", "TKHLR", "TKIGES", "TKLCAF", "TKMath",
-            "TKMesh", "TKMeshVS", "TKOffset", "TKOpenGl", "TKPrim",
-            "TKQADraw", "TKRWMesh", "TKService", "TKShHealing", "TKStdL",
-            "TKStd", "TKSTEP209", "TKSTEPAttr", "TKSTEPBase", "TKSTEP",
-            "TKSTL", "TKTObjDRAW", "TKTObj", "TKTopAlgo", "TKTopTest",
-            "TKV3d", "TKVCAF", "TKViewerTest", "TKVRML", "TKXCAF", "TKXDEDRAW",
-            "TKXDEIGES", "TKXDESTEP", "TKXMesh", "TKXmlL", "TKXml", "TKXmlTObj",
-            "TKXmlXCAF", "TKXSBase", "TKXSDRAW"]
-    elif version[0] == 7 and version[1] == 6:
-        #allMods = [
-        #    "TKBin", "TKBinL", "TKBinTObj", "TKBinXCAF", "TKBO",
-        #    "TKBool", "TKBRep", "TKCAF", "TKCDF", "TKernel",
-        #    "TKFeat", "TKFillet", "TKG2d", "TKG3d", "TKGeomAlgo",
-        #    "TKGeomBase", "TKHLR", "TKIGES", "TKLCAF", "TKMath",
-        #    "TKMesh", "TKMeshVS", "TKOffset", "TKOpenGl",
-        #    "TKPrim", "TKService",
-        #    "TKShHealing", "TKStdLSchema",
-        #    "TKStdSchema", "TKSTEP", "TKSTEP209", "TKSTEPAttr",
-        #    "TKSTEPBase", "TKSTL", "TKTObj", "TKTopAlgo",
-        #    "TKV3d", "TKVoxel", "TKVRML", "TKXCAF", "TKXCAFSchema",
-        #    "TKXDEIGES", "TKXDESTEP", "TKXMesh", "TKXml",
-        #    "TKXmlL", "TKXmlTObj", "TKXmlXCAF", "TKXSBase",
-        #    "TKPCAF", "TKPLCAF", "TKNIS", "TKPShape", "TKShapeSchema"]
-        allMods = [
-            "TKBinL", "TKBin", "TKBinTObj", "TKBinXCAF", "TKBool",
-            "TKBO", "TKBRep", "TKCAF", "TKCDF", "TKDCAF", "TKDraw",
-            "TKernel", "TKFeat", "TKFillet", "TKG2d", "TKG3d",
-            "TKGeomAlgo", "TKGeomBase", "TKHLR", "TKIGES",
-            "TKLCAF", "TKMath", "TKMesh", "TKMeshVS", "TKOffset",
-            "TKPrim", "TKQADraw", "TKRWMesh", "TKService",
-            "TKShHealing", "TKStdL", "TKStd", "TKSTEP209",
-            "TKSTEPAttr", "TKSTEPBase", "TKSTEP", "TKSTL",
-            "TKTObj", "TKTopAlgo", "TKV3d", "TKVCAF",
-            "TKVRML", "TKXCAF", "TKXDEIGES", "TKXDESTEP", "TKXMesh",
-            "TKXmlL", "TKXml", "TKXmlTObj", "TKXmlXCAF", "TKXSBase"
+            "TKPCAF"
         ]
-    else:
-        allMods = [
-            "TKBO", "TKBRep", "TKBin", "TKBinL", "TKBinTObj",
-            "TKBinXCAF", "TKBool", "TKCAF", "TKCDF",
-            "TKDCAF", "TKDE", "TKDECascade", "TKDEGLTF",
-            "TKDEIGES", "TKDEOBJ", "TKDEPLY", "TKDESTEP", "TKDESTL",
-            "TKDEVRML", "TKDraw", "TKExpress", "TKFeat", "TKFillet",
-            "TKG2d", "TKG3d", "TKGeomAlgo", "TKGeomBase",
-            "TKHLR", "TKLCAF",
-            "TKMath", "TKMesh", "TKMeshVS", "TKOffset",
-            "TKOpenGl", "TKOpenGlTest", "TKPrim", "TKQADraw",
-            "TKRWMesh", "TKService", "TKShHealing", "TKStd",
-            "TKStdL", "TKTObj", "TKTObjDRAW", "TKTopAlgo",
-            "TKTopTest", "TKV3d", "TKVCAF",
-            "TKViewerTest", "TKXCAF", "TKXDEDRAW",
-            "TKXMesh", "TKXSBase", "TKXSDRAW",
-            "TKXSDRAWDE", "TKXSDRAWGLTF", "TKXSDRAWIGES",
-            "TKXSDRAWOBJ", "TKXSDRAWPLY", "TKXSDRAWSTEP",
-            "TKXSDRAWSTL", "TKXSDRAWVRML", "TKXml",
-            "TKXmlL", "TKXmlTObj", "TKXmlXCAF", "TKernel"]
+    elif version[0] == 7:
+        if version[1] <= 5:
+            allMods = [
+                "TKBinL", "TKBin", "TKBinTObj",
+                "TKBinXCAF", "TKBool", "TKBO", "TKBRep",
+                "TKCAF", "TKCDF", "TKDCAF", "TKDraw", "TKernel",
+                "TKFeat", "TKFillet", "TKG2d", "TKG3d", "TKGeomAlgo",
+                "TKGeomBase", "TKHLR", "TKIGES", "TKLCAF", "TKMath",
+                "TKMesh", "TKMeshVS", "TKOffset", "TKOpenGl", "TKPrim",
+                "TKQADraw", "TKRWMesh", "TKService", "TKShHealing", "TKStdL",
+                "TKStd", "TKSTEP209", "TKSTEPAttr", "TKSTEPBase", "TKSTEP",
+                "TKSTL", "TKTObjDRAW", "TKTObj", "TKTopAlgo", "TKTopTest",
+                "TKV3d", "TKVCAF", "TKViewerTest", "TKVRML", "TKXCAF", "TKXDEDRAW",
+                "TKXDEIGES", "TKXDESTEP", "TKXMesh", "TKXmlL", "TKXml", "TKXmlTObj",
+                "TKXmlXCAF", "TKXSBase", "TKXSDRAW"
+            ]
+        elif version[1] == 6:
+            #allMods = [
+            #    "TKBin", "TKBinL", "TKBinTObj", "TKBinXCAF", "TKBO",
+            #    "TKBool", "TKBRep", "TKCAF", "TKCDF", "TKernel",
+            #    "TKFeat", "TKFillet", "TKG2d", "TKG3d", "TKGeomAlgo",
+            #    "TKGeomBase", "TKHLR", "TKIGES", "TKLCAF", "TKMath",
+            #    "TKMesh", "TKMeshVS", "TKOffset", "TKOpenGl",
+            #    "TKPrim", "TKService",
+            #    "TKShHealing", "TKStdLSchema",
+            #    "TKStdSchema", "TKSTEP", "TKSTEP209", "TKSTEPAttr",
+            #    "TKSTEPBase", "TKSTL", "TKTObj", "TKTopAlgo",
+            #    "TKV3d", "TKVoxel", "TKVRML", "TKXCAF", "TKXCAFSchema",
+            #    "TKXDEIGES", "TKXDESTEP", "TKXMesh", "TKXml",
+            #    "TKXmlL", "TKXmlTObj", "TKXmlXCAF", "TKXSBase",
+            #    "TKPCAF", "TKPLCAF", "TKNIS", "TKPShape", "TKShapeSchema"]
+            allMods = [
+                "TKBinL", "TKBin", "TKBinTObj", "TKBinXCAF", "TKBool",
+                "TKBO", "TKBRep", "TKCAF", "TKCDF", "TKDCAF", "TKDraw",
+                "TKernel", "TKFeat", "TKFillet", "TKG2d", "TKG3d",
+                "TKGeomAlgo", "TKGeomBase", "TKHLR", "TKIGES",
+                "TKLCAF", "TKMath", "TKMesh", "TKMeshVS", "TKOffset",
+                "TKPrim", "TKQADraw", "TKRWMesh", "TKService",
+                "TKShHealing", "TKStdL", "TKStd", "TKSTEP209",
+                "TKSTEPAttr", "TKSTEPBase", "TKSTEP", "TKSTL",
+                "TKTObj", "TKTopAlgo", "TKV3d", "TKVCAF",
+                "TKVRML", "TKXCAF", "TKXDEIGES", "TKXDESTEP", "TKXMesh",
+                "TKXmlL", "TKXml", "TKXmlTObj", "TKXmlXCAF", "TKXSBase"
+            ]
+        else:
+            allMods = [
+                "TKBO", "TKBRep", "TKBin", "TKBinL", "TKBinTObj",
+                "TKBinXCAF", "TKBool", "TKCAF", "TKCDF",
+                "TKDCAF", "TKDE", "TKDECascade", "TKDEGLTF",
+                "TKDEIGES", "TKDEOBJ", "TKDEPLY", "TKDESTEP", "TKDESTL",
+                "TKDEVRML", "TKDraw", "TKExpress", "TKFeat", "TKFillet",
+                "TKG2d", "TKG3d", "TKGeomAlgo", "TKGeomBase",
+                "TKHLR", "TKLCAF",
+                "TKMath", "TKMesh", "TKMeshVS", "TKOffset",
+                "TKOpenGl", "TKOpenGlTest", "TKPrim", "TKQADraw",
+                "TKRWMesh", "TKService", "TKShHealing", "TKStd",
+                "TKStdL", "TKTObj", "TKTObjDRAW", "TKTopAlgo",
+                "TKTopTest", "TKV3d", "TKVCAF",
+                "TKViewerTest", "TKXCAF", "TKXDEDRAW",
+                "TKXMesh", "TKXSBase", "TKXSDRAW",
+                "TKXSDRAWDE", "TKXSDRAWGLTF", "TKXSDRAWIGES",
+                "TKXSDRAWOBJ", "TKXSDRAWPLY", "TKXSDRAWSTEP",
+                "TKXSDRAWSTL", "TKXSDRAWVRML", "TKXml",
+                "TKXmlL", "TKXmlTObj", "TKXmlXCAF", "TKernel"
+            ]
     return allMods
 
 #=============================================================================
@@ -2633,57 +2651,92 @@ def symLinks(prefix):
             except: pass
 
 #==============================================================================
-# Cree les extensions d'un Module
-# Cree une extension C/Api : Module.module (a partir de module.cpp)
-# Des extensions Cython si necessaire: Module.f (a partir de la liste des pyx
-# IN: module: module name ('Converter')
-# IN: srcs: le module des sources
+# Create a C/Api Module extension: Module.module (from module.cpp)
+# IN: name: module name (eg, 'Converter')
 #==============================================================================
-def createExtensions(module, srcs, includeDirs, libraryDirs, libraries,
-                     extraCompileArgs=[], extraLinkArgs=[]):
+def asList__(value):
+    if value is None: return []
+    return [value] if isinstance(value, str) else list(value)
+
+def createExtension(name, sources=None, includeDirs=None, libraryDirs=None,
+                    libraries=None, extraCompileArgs=None, extraLinkArgs=None,
+                    **kwargs):
     from setuptools import Extension
-    listExtensions = []
-    minor = module.lower()
+    if "." in name: module, minor = name.split(".", 1)
+    else: module = name; minor = name.lower()
+    sources = asList__(sources)
+    if not sources:
+        m = minor.replace(".", "/")
+        sources = [f"{module}/{m}.cpp"]
+
+    includeDirs = [module] + getAdditionalIncludePaths() + asList__(includeDirs)
+    libraryDirs = getAdditionalLibPaths() + asList__(libraryDirs)
+    libraries = getAdditionalLibs() + asList__(libraries)
+    extraCompileArgs = getCppArgs() + asList__(extraCompileArgs)
+    extraLinkArgs = getLinkArgs() + asList__(extraLinkArgs)
+
     # C/Api module
-    Extension(
-        module+'.'+minor,
-        sources=[module+'/'+minor+'.cpp'],
-        include_dirs=[module]+includeDirs,
-        library_dirs=libraryDirs,
-        libraries=libraries,
-        extra_compile_args=extraCompileArgs,
-        extra_link_args=extraLinkArgs
-    )
-    # Cython extensions
-    try: pyx_srcs = srcs.pyx_srcs
-    except: pyx_srcs = []
-    for i in pyx_srcs:
-        f = i.replace('.pyx', '')
+    extensionList = [
         Extension(
-            module+'.'+f,
-            sources=[module+'/'+f+'.cpp'],
-            include_dirs=[module]+includeDirs,
+            name=name,
+            sources=sources,
+            include_dirs=includeDirs,
             library_dirs=libraryDirs,
             libraries=libraries,
             extra_compile_args=extraCompileArgs,
-            extra_link_args=extraLinkArgs
+            extra_link_args=extraLinkArgs,
+            **kwargs
         )
-    return listExtensions
+    ]
+    return extensionList
 
 #==============================================================================
-# Retourne un dictionnaire des variables de l'environnement que scons
-# doit voir
+# Return a filtered copy of the environment variables to SCons
 #==============================================================================
 def getEnvForScons():
-    #return dict(os.environ) # for adastra
-    return {
-        'PATH': os.getenv('PATH', ''),
-        'LD_LIBRARY_PATH': os.getenv('LD_LIBRARY_PATH', ''),
-        'LM_LICENSE_FILE': os.getenv('LM_LICENSE_FILE', ''),
-        'INTEL_LICENSE_FILE': os.getenv('INTEL_LICENSE_FILE', ''),
-        'TMP': os.getenv('TMP', ''),
-        'TEMP': os.getenv('TEMP', '')
+    filteredKeys = [
+        "PATH", "LD_LIBRARY_PATH", "LM_LICENSE_FILE", "INTEL_LICENSE_FILE",
+        "TMP", "TEMP"
+    ]
+    filteredKeys += [key for key in os.environ if key.startswith("SPACK")]
+    return {key: os.getenv(key, "") for key in filteredKeys}
+
+#==============================================================================
+# Create an SCons environment
+#==============================================================================
+def createSConsEnvironment(module,
+                           f77compiler=None, f90compiler=None, f95compiler=None,
+                           includeDirs=None, libraryDirs=None, libraries=None):
+    from SCons.Script import Environment
+    if getSystem()[0] == 'mingw': tools = ['mingw']
+    else: tools = None
+    # Get compilers from Distutils
+    cc, cxx, _, _, _, _, so_ext = getDistUtilsCompilers()
+    includeDirs = asList__(module) + getAdditionalIncludePaths() + asList__(includeDirs)
+    libraryDirs = getAdditionalLibPaths() + asList__(libraryDirs)
+    libraries = asList__(libraries) + getAdditionalLibs()
+    envDict = {
+        "tools": tools,
+        "CC": cc,
+        "CXX": cxx,
+        "AR": getAR(),
+        "CPPPATH": includeDirs,
+        "LIBPATH": libraryDirs,
+        "LIBS": libraries,
+        "SHLIBSUFFIX": so_ext,
+        "SHLIBPREFIX": "",
+        "LINKFLAGS": getLinkArgs(),
+        "ENV": getEnvForScons(),
+        "CFLAGS": getCArgs(),
+        "CPPFLAGS": [],
+        "CXXFLAGS": getCppArgs()
     }
+    if f77compiler is not None: envDict["FORTRAN"] = f77compiler
+    if f90compiler is not None: envDict["F90"] = f90compiler
+    if f95compiler is not None: envDict["F95"] = f95compiler
+    env = Environment(**envDict)
+    env.SConsignFile(f"build/{os.getenv('ELSAPROD')}/.sconsign.dblite")
+    return env
 
 #==============================================================================
 # Fortran builder
@@ -2717,7 +2770,7 @@ def createFortranBuilder(env, dirs=[], additionalPPArgs='', additionalFortranArg
     env.Replace(FORTRANMODDIR='MODS') # doesnt work
     args = getForArgs()
     args += additionalFortranArgs
-    if pref != '': args += [pref,'build'] # trick
+    if pref != '': args += [pref, 'build/'+os.getenv("ELSAPROD")] # trick
     env.Replace(FORTRANFLAGS=args)
     return env
 
