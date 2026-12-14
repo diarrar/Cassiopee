@@ -30,13 +30,15 @@ using namespace std;
 // Read n reals of realLength bytes (4 or 8) from the file into an E_Float
 // array. The bytes are swapped in the type of the file (convertEndian), then
 // the values are converted to E_Float.
-static void readReals(FILE* ptrFile, E_Float* dst, E_Int n, E_Int realLength,
-                      E_Bool convertEndian)
+// Return false if the file ends before the n values.
+static E_Bool readReals(FILE* ptrFile, E_Float* dst, E_Int n, E_Int realLength,
+                        E_Bool convertEndian)
 {
+  E_Bool ok;
   if (realLength == 8)
   {
     double* buf = new double [n];
-    fread(buf, sizeof(double), n, ptrFile);
+    ok = ((E_Int)fread(buf, sizeof(double), n, ptrFile) == n);
     if (convertEndian == true)
       for (E_Int i = 0; i < n; i++) dst[i] = (E_Float)DBE(buf[i]);
     else
@@ -46,24 +48,26 @@ static void readReals(FILE* ptrFile, E_Float* dst, E_Int n, E_Int realLength,
   else
   {
     float* buf = new float [n];
-    fread(buf, sizeof(float), n, ptrFile);
+    ok = ((E_Int)fread(buf, sizeof(float), n, ptrFile) == n);
     if (convertEndian == true)
       for (E_Int i = 0; i < n; i++) dst[i] = (E_Float)FBE(buf[i]);
     else
       for (E_Int i = 0; i < n; i++) dst[i] = (E_Float)buf[i];
     delete [] buf;
   }
+  return ok;
 }
 
 // Read n integers of intLength bytes (4 or 8) from the file into an E_Float
-// array (iblank stored as cellN)
-static void readIntsAsReals(FILE* ptrFile, E_Float* dst, E_Int n,
-                            E_Int intLength, E_Bool convertEndian)
+// array (iblank stored as cellN). Return false if the file ends before.
+static E_Bool readIntsAsReals(FILE* ptrFile, E_Float* dst, E_Int n,
+                              E_Int intLength, E_Bool convertEndian)
 {
+  E_Bool ok;
   if (intLength == 8)
   {
     E_LONG* buf = new E_LONG [n];
-    fread(buf, sizeof(E_LONG), n, ptrFile);
+    ok = ((E_Int)fread(buf, sizeof(E_LONG), n, ptrFile) == n);
     if (convertEndian == true)
       for (E_Int i = 0; i < n; i++) dst[i] = (E_Float)LBE(buf[i]);
     else
@@ -73,13 +77,23 @@ static void readIntsAsReals(FILE* ptrFile, E_Float* dst, E_Int n,
   else
   {
     int* buf = new int [n];
-    fread(buf, sizeof(int), n, ptrFile);
+    ok = ((E_Int)fread(buf, sizeof(int), n, ptrFile) == n);
     if (convertEndian == true)
       for (E_Int i = 0; i < n; i++) dst[i] = (E_Float)IBE(buf[i]);
     else
       for (E_Int i = 0; i < n; i++) dst[i] = (E_Float)buf[i];
     delete [] buf;
   }
+  return ok;
+}
+
+// Close the file and return the error code of the readers
+static E_Int readError(FILE* ptrFile, const char* reader, const char* file,
+                       const char* msg)
+{
+  printf("Warning: %s: %s: %s.\n", reader, file, msg);
+  fclose(ptrFile);
+  return 1;
 }
 
 //=============================================================================
@@ -420,8 +434,7 @@ E_Int K_IO::GenIO::xyzread(
 {
   FILE* ptrFile;
   E_Int s;
-  int ib;
-
+  
   /* Constants */
   E_Int si = sizeof(int);
   E_Int si2 = sizeof(E_LONG);
@@ -461,64 +474,53 @@ E_Int K_IO::GenIO::xyzread(
 
   /* Opening */
   ptrFile = fopen(file, "rb");
+  if (ptrFile == NULL)
+  {
+    printf("Warning: xyzread: can not open file %s.\n", file);
+    return 1;
+  }
+  const char* R = "xyzread";
 
   // Read number of zones in file
-  fread(&ib, si, 1, ptrFile); // sep : taille int
   E_Int nzones;
-  readInt(nzones, _intLength, 
-          ptrFile, _convertEndian, si, si2);
-  readInt(s, si, // sep : taille int
-          ptrFile, _convertEndian, si, si2);
-  if (s != _intLength)
-  {
-    printf("Warning: binary file corrupted.\n");
-    fclose(ptrFile);
-    return 1;
-  }
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep : taille int
+      readInt(nzones, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+      readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep : taille int
+      s != _intLength || nzones <= 0)
+    return readError(ptrFile, R, file, "invalid number of zones");
 
-  readInt(s, si, 
-          ptrFile, _convertEndian, si, si2);
-  if (s != _intLength*3*nzones) // sep : nombre de zones * 3 * taille int
-  {
-    printf("Warning: binary file corrupted.\n");
-    fclose(ptrFile);
-    return 1;
-  }
-  
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 ||
+      s != _intLength*3*nzones) // sep : nombre de zones * 3 * taille int
+    return readError(ptrFile, R, file, "invalid zone dimension record");
+
   // Read dimensions of zones
   for (E_Int i = 0; i < nzones; i++)
   {
     E_Int ip, jp, kp;
-    readInt(ip, _intLength, 
-            ptrFile, _convertEndian, si, si2);    
-    readInt(jp, _intLength, 
-            ptrFile, _convertEndian, si, si2);    
-    readInt(kp, _intLength, 
-            ptrFile, _convertEndian, si, si2);
+    if (readInt(ip, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        readInt(jp, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        readInt(kp, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        ip <= 0 || jp <= 0 || kp <= 0)
+      return readError(ptrFile, R, file, "invalid zone dimensions");
 
     ni.push_back(ip);
     nj.push_back(jp);
     nk.push_back(kp);
   }
-  
+
   E_Int iblank = false;
 
   // Sep
-  readInt(s, si, // sep : nombre de zone * taille int * 3
-          ptrFile, _convertEndian, si, si2);    
-  if (s != _intLength*3*nzones)
-  {
-    printf("Warning: binary file corrupted.\n");
-    fclose(ptrFile);
-    return 1;
-  }
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep : nombre de zone * taille int * 3
+      s != _intLength*3*nzones)
+    return readError(ptrFile, R, file, "invalid zone dimension record");
 
   // Read x,y,z coordinates
   for (E_Int i = 0; i < nzones; i++)
   {
-    readInt(s, si, // sep taille dom * 3 * taille float
-          ptrFile, _convertEndian, si, si2);
     E_Int np = ni[i]*nj[i]*nk[i];
+    if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1) // sep taille dom * 3 * taille float
+      return readError(ptrFile, R, file, "file ends before the coordinates");
 
     if (s == np*(3*8+_intLength))
     {
@@ -541,32 +543,29 @@ E_Int K_IO::GenIO::xyzread(
       iblank = false;
     }
     else
-    {
-      printf("Warning: the file is corrupted.\n");
-      fclose(ptrFile);
-      return 1;
-    }
-   
-    E_Int ip = ni[i];
-    E_Int jp = nj[i];
-    E_Int kp = nk[i];
-    E_Int ipjpkp = ip*jp*kp;
+      return readError(ptrFile, R, file, "invalid coordinate record");
+    if (i > 0 && iblank != (field[0]->getNfld() == 4))
+      return readError(ptrFile, R, file, "iblank present in some zones only");
+    E_Int sep = s;
+
     FldArrayF* f = NULL;
+    E_Bool ok;
     if (iblank == true)
     {
-      f = new FldArrayF(ipjpkp, 4);
-      readReals(ptrFile, f->begin(), 3*ipjpkp, _realLength, _convertEndian);
-      readIntsAsReals(ptrFile, f->begin(4), ipjpkp, _intLength, _convertEndian);
+      f = new FldArrayF(np, 4);
+      ok = readReals(ptrFile, f->begin(), 3*np, _realLength, _convertEndian) &&
+        readIntsAsReals(ptrFile, f->begin(4), np, _intLength, _convertEndian);
     }
     else
     {
-      f = new FldArrayF(ipjpkp, 3);
-      readReals(ptrFile, f->begin(), 3*ipjpkp, _realLength, _convertEndian);
+      f = new FldArrayF(np, 3);
+      ok = readReals(ptrFile, f->begin(), 3*np, _realLength, _convertEndian);
     }
     field.push_back(f);
-    
-    readInt(s, si, // sep taille dom *3 ou *4 taille float
-          ptrFile, _convertEndian, si, si2);
+
+    if (ok == false || readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep taille dom *3 ou *4 taille float
+        s != sep)
+      return readError(ptrFile, R, file, "truncated or invalid coordinate record");
   }
 
   fclose(ptrFile);
@@ -589,8 +588,7 @@ E_Int K_IO::GenIO::p3dqread(
 {
   FILE* ptrFile;
   E_Int s;
-  int ib;
-
+  
   E_Int xyzdone = false;
   if (ni.size() != 0) xyzdone = true;
 
@@ -633,54 +631,44 @@ E_Int K_IO::GenIO::p3dqread(
 
   /* Opening */
   ptrFile = fopen(file, "rb");
+  if (ptrFile == NULL)
+  {
+    printf("Warning: qread: can not open file %s.\n", file);
+    return 1;
+  }
+  const char* R = "qread";
 
   // Read number of zones in file
-  fread(&ib, si, 1, ptrFile); // sep
   E_Int nzones;
-  readInt(nzones, _intLength, 
-          ptrFile, _convertEndian, si, si2);
-  readInt(s, si, // sep : taille int
-          ptrFile, _convertEndian, si, si2);
-  if (s != _intLength)
-  {
-    printf("Warning: binary file corrupted.\n");
-    fclose(ptrFile);
-    return 1;
-  }
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep
+      readInt(nzones, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+      readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep : taille int
+      s != _intLength || nzones <= 0)
+    return readError(ptrFile, R, file, "invalid number of zones");
 
   // Coherence
-  if (xyzdone == true)
-  {
-    E_Int nisize = ni.size();
-    if (nisize != nzones)
-      printf("Warning: qread: the number of zones in q and xyz files is different.\n");
-  }
+  if (xyzdone == true && (E_Int)ni.size() != nzones)
+    return readError(ptrFile, R, file, "the number of zones in q and xyz files is different");
 
-  readInt(s, si, 
-          ptrFile, _convertEndian, si, si2);
-  if (s != _intLength*3*nzones) // sep : nombre de zones * 3 * taille int
-  {
-    printf("Warning: binary file corrupted.\n");
-    fclose(ptrFile);
-    return 1;
-  }
-  
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 ||
+      s != _intLength*3*nzones) // sep : nombre de zones * 3 * taille int
+    return readError(ptrFile, R, file, "invalid zone dimension record");
+
   // Read dimensions of zones
   for (E_Int i = 0; i < nzones; i++)
   {
     E_Int ip, jp, kp;
-    readInt(ip, _intLength, 
-            ptrFile, _convertEndian, si, si2);    
-    readInt(jp, _intLength, 
-            ptrFile, _convertEndian, si, si2);    
-    readInt(kp, _intLength, 
-            ptrFile, _convertEndian, si, si2);
+    if (readInt(ip, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        readInt(jp, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        readInt(kp, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        ip <= 0 || jp <= 0 || kp <= 0)
+      return readError(ptrFile, R, file, "invalid zone dimensions");
 
     // Coherence
     if (xyzdone == true)
     {
       if (ip != ni[i] || jp != nj[i] || kp != nk[i])
-        printf("Warning: zones in q file and xyz are different.\n");
+        return readError(ptrFile, R, file, "zones in q file and xyz are different");
     }
     else
     {
@@ -689,57 +677,37 @@ E_Int K_IO::GenIO::p3dqread(
       nk.push_back(kp);
     }
   }
-  
+
   // Sep
-  readInt(s, si, 
-          ptrFile, _convertEndian, si, si2);
-  if (s != _intLength*3*nzones) // sep : nombre de zones * 3 * taille int
-  {
-    printf("Warning: binary file corrupted.\n");
-    fclose(ptrFile);
-    return 1;
-  }
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 ||
+      s != _intLength*3*nzones) // sep : nombre de zones * 3 * taille int
+    return readError(ptrFile, R, file, "invalid zone dimension record");
 
   // Read ro, rou, rov, row, roE
   for (E_Int i = 0; i < nzones; i++)
   {
-    readInt(s, si, 
-            ptrFile, _convertEndian, si, si2);
+    if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1)
+      return readError(ptrFile, R, file, "file ends before the flow parameters");
     E_Int realLength = 0; // precision of the file, from the separator (4 reals)
     if (s == 4*8) realLength = 8;
     else if (s == 4*4) realLength = 4;
     else // sep 4 * taille float
-    {
-      printf("Warning: binary file corrupted.\n");
-      fclose(ptrFile);
-      return 1;
-    }
+      return readError(ptrFile, R, file, "invalid flow parameter record");
 
-    for (E_Int p = 0; p < 4*realLength/si; p++)
-      fread(&ib, si, 1, ptrFile); // Mach, etc..
-    
-    readInt(s, si, 
-            ptrFile, _convertEndian, si, si2);
-    if (s != 4*realLength) // sep 4 * taille float
-    {
-      printf("Warning: binary file corrupted.\n");
-      fclose(ptrFile);
-      return 1;
-    }
+    char params[4*8]; // Mach, etc..
+    if ((E_Int)fread(params, 1, 4*realLength, ptrFile) != 4*realLength ||
+        readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 ||
+        s != 4*realLength) // sep 4 * taille float
+      return readError(ptrFile, R, file, "invalid flow parameter record");
 
     E_Int ip = ni[i];
     E_Int jp = nj[i];
     E_Int kp = nk[i];
-    readInt(s, si, 
-            ptrFile, _convertEndian, si, si2);
     E_Int sizeBytes = 5*realLength*ip*jp*kp;
-    if (s != sizeBytes) // sep 5 * taille float * taille ndom
-    {
-      printf("Warning: binary file corrupted.\n");
-      fclose(ptrFile);
-      return 1;
-    }
-    
+    if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 ||
+        s != sizeBytes) // sep 5 * taille float * taille ndom
+      return readError(ptrFile, R, file, "invalid conservative variable record");
+
     E_Int start = 1;
     if (xyzdone == false)
     {
@@ -762,8 +730,10 @@ E_Int K_IO::GenIO::p3dqread(
         start = nfld;
       }
     }
-    readReals(ptrFile, field[i]->begin(start), 5*ip*jp*kp, realLength, _convertEndian);
-    fread(&ib, si, 1, ptrFile); // sep taille dom * 5 * taille float
+    if (readReals(ptrFile, field[i]->begin(start), 5*ip*jp*kp, realLength, _convertEndian) == false ||
+        readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep taille dom * 5 * taille float
+        s != sizeBytes)
+      return readError(ptrFile, R, file, "truncated or invalid conservative variable record");
   }
   fclose(ptrFile);
 
@@ -789,7 +759,6 @@ E_Int K_IO::GenIO::p3dfread(
   vector<FldArrayF*>& field)
 {
   FILE* ptrFile;
-  int ib;
   vector<E_Int> nvar;
 
   // Un fichier a deja ete lu
@@ -847,62 +816,79 @@ E_Int K_IO::GenIO::p3dfread(
 
   /* Opening */
   ptrFile = fopen(file, "rb");
+  if (ptrFile == NULL)
+  {
+    printf("Warning: fread: can not open file %s.\n", file);
+    return 1;
+  }
+  const char* R = "fread";
+  E_Int s;
 
   // Read number of zones in file
-  fread(&ib, si, 1, ptrFile); // sep taille int
   E_Int nzones;
-  readInt(nzones, _intLength, 
-          ptrFile, _convertEndian, si, si2);
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep taille int
+      readInt(nzones, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+      readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep taille int
+      s != _intLength || nzones <= 0)
+    return readError(ptrFile, R, file, "invalid number of zones");
 
   // Coherence
-  if (xyzdone == true)
-  {
-    E_Int niSize = ni.size();
-    if (niSize != nzones)
-      printf("Warning: fread: the number of zones in f and xyz or q files is different.\n");
-  }
+  if (xyzdone == true && (E_Int)ni.size() != nzones)
+    return readError(ptrFile, R, file, "the number of zones in f and xyz or q files is different");
 
-  fread(&ib, si, 1, ptrFile); // sep taille int
-  fread(&ib, si, 1, ptrFile); // sep nombre de zones * 4 * taille int
-  
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 ||
+      s != _intLength*4*nzones) // sep nombre de zones * 4 * taille int
+    return readError(ptrFile, R, file, "invalid zone dimension record");
+
   // Read dimensions and number of variables of zones
   for (E_Int i = 0; i < nzones; i++)
   {
     E_Int ip, jp, kp, nv;
-    readInt(ip, _intLength, ptrFile, _convertEndian, si, si2);
-    readInt(jp, _intLength, ptrFile, _convertEndian, si, si2);
-    readInt(kp, _intLength, ptrFile, _convertEndian, si, si2);
-    readInt(nv, _intLength, ptrFile, _convertEndian, si, si2);
+    if (readInt(ip, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        readInt(jp, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        readInt(kp, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        readInt(nv, _intLength, ptrFile, _convertEndian, si, si2) != 1 ||
+        ip <= 0 || jp <= 0 || kp <= 0 || nv <= 0)
+      return readError(ptrFile, R, file, "invalid zone dimensions");
+    // the variables are named after the first zone
+    if (i > 0 && nv != nvar[0])
+      return readError(ptrFile, R, file, "the number of variables differs between zones");
     nvar.push_back(nv);
 
     // Coherence
     if (xyzdone == true)
     {
       if (ip != ni[i] || jp != nj[i] || kp != nk[i])
-        printf("Warning: zones in f file and xyz or q files are different.\n");
+        return readError(ptrFile, R, file, "zones in f file and xyz or q files are different");
     }
     else
     {
       ni.push_back(ip); nj.push_back(jp); nk.push_back(kp);
     }
   }
-  
+
   // Sep
-  fread(&ib, si, 1, ptrFile); // sep nombre de zone * taille int * 4
+  if (readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 ||
+      s != _intLength*4*nzones) // sep nombre de zone * taille int * 4
+    return readError(ptrFile, R, file, "invalid zone dimension record");
 
   // Read additional variables
   for (E_Int i = 0; i < nzones; i++)
   {
     E_Int sep;
-    readInt(sep, si, ptrFile, _convertEndian, si, si2); // sep taille dom * nvar * taille float
+    if (readInt(sep, si, ptrFile, _convertEndian, si, si2) != 1) // sep taille dom * nvar * taille float
+      return readError(ptrFile, R, file, "file ends before the variables");
 
     E_Int ip = ni[i];
     E_Int jp = nj[i];
     E_Int kp = nk[i];
     E_Int nv = nvar[i];
     // precision of the file from the size of the data block (4 or 8 bytes per real)
-    E_Int realLength = (nv*ip*jp*kp > 0) ? sep/(nv*ip*jp*kp) : (E_Int)sizeof(E_Float);
-    if (realLength != 4 && realLength != 8) realLength = sizeof(E_Float);
+    E_Int realLength;
+    if (sep == 8*nv*ip*jp*kp) realLength = 8;
+    else if (sep == 4*nv*ip*jp*kp) realLength = 4;
+    else
+      return readError(ptrFile, R, file, "invalid variable record");
     E_Int start = 1;
     if (xyzdone == false)
     {
@@ -925,8 +911,10 @@ E_Int K_IO::GenIO::p3dfread(
         start = nfld;
       }
     }
-    readReals(ptrFile, field[i]->begin(start), nv*ip*jp*kp, realLength, _convertEndian);
-    fread(&ib, si, 1, ptrFile); // sep taille dom * nvar * taille float
+    if (readReals(ptrFile, field[i]->begin(start), nv*ip*jp*kp, realLength, _convertEndian) == false ||
+        readInt(s, si, ptrFile, _convertEndian, si, si2) != 1 || // sep taille dom * nvar * taille float
+        s != sep)
+      return readError(ptrFile, R, file, "truncated or invalid variable record");
   }
   fclose(ptrFile);
 
@@ -986,6 +974,7 @@ E_Int K_IO::GenIO::plot3dread(
   }
 
   // Read xyzFile if possible
+  res = 0;
   if (xyzFile != NULL)
   {
     res = xyzread(xyzFile, varString, ni, nj, nk,
@@ -1002,24 +991,24 @@ E_Int K_IO::GenIO::plot3dread(
     zoneNames.push_back(zoneName);
   }
 
-  // Read q file if possible
+  // Read q file if possible (an error of a previous file stops the reading)
   if (qFile != NULL)
   {
-    res = p3dqread(qFile, varString, ni, nj, nk,
-                   field);
+    if (res == 0) res = p3dqread(qFile, varString, ni, nj, nk,
+                                 field);
     delete [] qFile;
   }
 
   // Read f file if possible
   if (fFile != NULL)
   {
-    res = p3dfread(fFile, varString, ni, nj, nk,
-                   field);
+    if (res == 0) res = p3dfread(fFile, varString, ni, nj, nk,
+                                 field);
     delete [] fFile;
   }
 
   // Byte order: values are converted on read, in the type of each file
-  return 0;
+  return res;
 }
 
 //=============================================================================
