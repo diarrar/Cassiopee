@@ -362,7 +362,7 @@ std::vector<VertexCurvatureResult> computeMetricAndCurvatures(
 }
 
 // ============================================================================
-/* Get the curvature k1, k2 of all points */
+/* Get the curvature k1, k2, dir1, dir2 of all points */
 // ============================================================================
 PyObject* K_GEOM::getCurvatureTri(PyObject* self, PyObject* args)
 {
@@ -466,6 +466,7 @@ PyObject* K_GEOM::getCurvatureTri(PyObject* self, PyObject* args)
     cnrp(i,3) = faces[i][2]+1; 
   }
 
+  RELEASESHAREDU(tpl, fr, cnr);
   RELEASESHAREDU(array, f, cn);
   return tpl;
 }
