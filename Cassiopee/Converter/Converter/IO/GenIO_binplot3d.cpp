@@ -22,6 +22,7 @@
 # include "GenIO.h"
 # include <stdio.h>
 # include <string.h>
+# include <string>
 
 using namespace K_ARRAY;
 using namespace K_FLD;
@@ -890,6 +891,26 @@ E_Int K_IO::GenIO::p3dfread(
   // Sep
   fread(&ib, si, 1, ptrFile); // sep nombre de zone * taille int * 4
 
+  // Variable names (var0, var1...): they must fit in varString
+  // (K_ARRAY::VARSTRINGLENGTH characters, allocated by plot3dread), so the
+  // file is rejected before reading the variables if they do not
+  std::string names(varString);
+  if (cellN == true) names.resize(names.size()-6); // ",cellN" is put back at the end
+  E_Int nv0 = (nvar.size() > 0) ? nvar[0] : 0;
+  for (E_Int p = 0; p < nv0; p++)
+  {
+    if (names.size() != 0) names += ",";
+    names += "var" + std::to_string(p);
+  }
+  if (cellN == true) names += ",cellN";
+  if ((E_Int)names.size() >= K_ARRAY::VARSTRINGLENGTH)
+  {
+    printf("Warning: fread: %s: too many variables (" SF_D_ ") for the variable names.\n",
+           file, nv0);
+    fclose(ptrFile);
+    return 1;
+  }
+
   // Read additional variables
   for (E_Int i = 0; i < nzones; i++)
   {
@@ -930,34 +951,8 @@ E_Int K_IO::GenIO::p3dfread(
   }
   fclose(ptrFile);
 
-  // Build varString
-  char no[128];
-  if (cellN == false)
-  {
-    E_Int nv = nvar[0];
-    for (E_Int p = 0 ; p < nv; p++)
-    {
-      if (strlen(varString) != 0) strcat(varString, ",");
-      strcat(varString, "var");
-      sprintf(no, SF_D_, p);
-      strcat(varString, no);
-    }
-  }
-  else
-  {
-    E_Int nv = nvar[0];
-    E_Int l = strlen(varString);
-    varString[l-6] = '\0';
-    for (E_Int p = 0 ; p < nv; p++)
-    {
-      if (strlen(varString) != 0)
-        strcat(varString, ",");
-      strcat(varString, "var");
-      sprintf(no, SF_D_, p);
-      strcat(varString, no);
-    }
-    strcat(varString, ",cellN");
-  }
+  // Variable names, checked before reading the variables
+  strcpy(varString, names.c_str());
 
   return 0;
 }
